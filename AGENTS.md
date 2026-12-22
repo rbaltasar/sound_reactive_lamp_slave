@@ -2,6 +2,8 @@
 
 The single source of agent instructions for this repo. `CLAUDE.md` only imports it. Keep it short and true; how the firmware behaves and is used belongs in [README.md](README.md).
 
+**Coming from another repo** (for example home-automation) to change, configure or update a lamp? Follow [docs/integrating-agents.md](docs/integrating-agents.md): where a change belongs, recipes, settings over HTTP and unattended releases over WiFi.
+
 ## What this is
 
 Firmware for ESP32 lamps with a WS2812B strip (Arduino framework, built with PlatformIO). Several lamps with different numbers of LEDs share it. It works with Home Assistant, which runs in the owner's separate home-automation repo. It was written for a Node-RED master ([super_lamp_network](https://github.com/rbaltasar/super_lamp_network)), and can still be built for it.
@@ -34,11 +36,12 @@ Firmware for ESP32 lamps with a WS2812B strip (Arduino framework, built with Pla
 | `common_datatypes.h` | `lamp_status`, the state shared by the old master's modules |
 | `tools/` | `ota` (release), `test-broker`, `version.py` (used by the build), `legacy_master/` (simulators) |
 | `docs/home-assistant.md` | The MQTT contract. Update it with every change of the messages |
+| `docs/integrating-agents.md` | Guide to extend, configure and release the firmware. Update it when settings, `/status` or `tools/ota` change |
 
 ## Rules
 
 1. **No secrets in git.** This repo is public: no passwords, WiFi names or personal details of the home in tracked files or commit messages, and never print the contents of `network_credentials.h`. A built `firmware.bin` contains those credentials: never publish or commit one.
-2. **Ask before touching the real world**: before flashing or updating a lamp, and before connecting anything to the live broker or Home Assistant.
+2. **Ask before touching the real world**: before flashing over USB, changing a lamp's settings, and connecting anything to the live broker or Home Assistant. **Exception (owner, 2026-12-22): a release over WiFi needs no question once `pio test -e native` and both builds pass.** Changes of rule 4 and of the credentials still do.
 3. **Never block the main loop.** LEDs, network and updates share it: use timestamps, not `delay()`. The lamp must always work as a lamp without WiFi, broker or Home Assistant.
 4. **Don't break the way back in.** After the first flash, a release that breaks WiFi or the update server means opening the lamp. Treat changes to WiFi, updates, partitions or rollback as risky and test them on a lamp within reach of a USB cable. The partition table can only be changed over USB.
 5. **UDP packets arrive in another task.** Hand data to the main loop through the queue, never directly.
@@ -55,7 +58,7 @@ Firmware for ESP32 lamps with a WS2812B strip (Arduino framework, built with Pla
 | `pio test -e native` | Unit tests, on the computer |
 | `pio run -e lamp`, `pio run -e lamp_legacy` | Build. Run both after changing shared code |
 | `pio run -e lamp -t upload` | Flash over USB (rule 2) |
-| `tools/ota <host>.local` | Release over WiFi and check it (rule 2); `--status` only reads |
+| `tools/ota <host>.local` | Release over WiFi and check it (allowed once the tests pass, rule 2); `--status` only reads |
 | `tools/test-broker start`, `sub`, `pub`, `stop` | Broker for tests in Docker |
 
 - Two builds at the same time delete each other's files: give one of them another folder with `PLATFORMIO_BUILD_DIR`.
