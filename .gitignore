@@ -13,3 +13,6 @@ tools/legacy_master/UDPMasterSimulator
 .claude/settings.local.json
 
 .DS_Store
+
+# Copies of the firmware of the lamps (they contain passwords)
+.backup/
