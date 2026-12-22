@@ -1,0 +1,26 @@
+#!/bin/sh
+# Temporary MQTT broker in Docker, to test a lamp without touching the real one.
+#   tools/test-broker start            start it and create its login (user: lamp)
+#   tools/test-broker sub [topic]      print the messages (default: all)
+#   tools/test-broker pub <topic> <message>
+#   tools/test-broker stop             remove it
+# The password is in .test_broker/password (ignored by git).
+set -eu
+cd "$(dirname "$0")/.."
+name=lamp-test-broker
+dir=.test_broker
+case "${1:-}" in
+  start)
+    mkdir -p "$dir"
+    [ -s "$dir/password" ] || (umask 077; openssl rand -hex 12 > "$dir/password")
+    printf 'listener 1883\nallow_anonymous false\npassword_file /mosquitto/data/passwords\n' > "$dir/mosquitto.conf"
+    docker rm -f "$name" >/dev/null 2>&1 || true
+    docker run -d --name "$name" -p 1883:1883 -e PASSWORD="$(cat "$dir/password")" \
+      -v "$PWD/$dir/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro" eclipse-mosquitto:2 \
+      sh -c 'mosquitto_passwd -b -c /mosquitto/data/passwords lamp "$PASSWORD" && chown mosquitto: /mosquitto/data/passwords && exec mosquitto -c /mosquitto/config/mosquitto.conf' >/dev/null
+    echo "Broker running on port 1883 of this computer (user: lamp)" ;;
+  sub) docker exec "$name" mosquitto_sub -u lamp -P "$(cat "$dir/password")" -v -t "${2:-#}" ;;
+  pub) docker exec "$name" mosquitto_pub -u lamp -P "$(cat "$dir/password")" -t "$2" -m "$3" ;;
+  stop) docker rm -f "$name" >/dev/null && echo "Broker removed" ;;
+  *) sed -n '2,7p' "$0"; exit 2 ;;
+esac

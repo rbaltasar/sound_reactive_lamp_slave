@@ -1,4 +1,15 @@
 network_credentials*
 !network_credentials.example.h
 .pio/
-test/UDPMasterSimulator
+tools/legacy_master/UDPMasterSimulator
+
+# Test broker (its password)
+.test_broker/
+
+# Temporary grill question rounds
+.questions/
+
+# Local Claude Code settings
+.claude/settings.local.json
+
+.DS_Store
