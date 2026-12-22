@@ -4,33 +4,36 @@ The single source of agent instructions for this repo. `CLAUDE.md` only imports 
 
 ## What this is
 
-Firmware for ESP32 lamps with a WS2812B strip (Arduino framework, built with PlatformIO). Several lamps with different numbers of LEDs share it. It was written for a Node-RED master ([super_lamp_network](https://github.com/rbaltasar/super_lamp_network)); it is moving to Home Assistant, which runs in the owner's separate home-automation repo.
+Firmware for ESP32 lamps with a WS2812B strip (Arduino framework, built with PlatformIO). Several lamps with different numbers of LEDs share it. It works with Home Assistant, which runs in the owner's separate home-automation repo. It was written for a Node-RED master ([super_lamp_network](https://github.com/rbaltasar/super_lamp_network)), and can still be built for it.
 
 ## Decisions (owner, 2026-12-22)
 
-Agreed; an item marked *to build* is not in the code yet. Remove the mark when it is.
-
 - **Own firmware, not ESPHome or WLED**, to keep the effects and music modes. This is an exception to ADR-0007 of home-automation.
-- **Home Assistant over MQTT discovery**: on/off, colour and brightness only. *To build.*
-- **The old master protocol** (handshake, lamp IDs, `id_mask`, UDP music) stays in the code behind a build option, off by default. *To build.*
-- **One firmware for every lamp.** The number of LEDs and the name are stored in the lamp and set on its web page. *To build.*
-- **Releases go over WiFi**, by the lamp's web page or one command from the Mac, and a firmware that can't get back on the network is rolled back. USB is for the first flash and for rescue. *To build.*
-- **On power-up** the lamp switches on at once with the default warm colour at middle brightness, with or without network. *To build.*
+- **Home Assistant over MQTT discovery**: on/off, colour and brightness only.
+- **The old master protocol** (handshake, lamp IDs, `id_mask`, UDP music) stays in the code behind a build option, off by default.
+- **One firmware for every lamp.** The number of LEDs and the name are stored in the lamp and set on its web page.
+- **Releases go over WiFi**, by the lamp's web page or one command from the Mac, and a firmware that can't get back on the network is rolled back. USB is for the first flash and for rescue.
+- **On power-up** the lamp switches on at once with the default warm colour at middle brightness, with or without network.
 - **No Home Assistant work here.** This repo ends at the lamp and its MQTT contract; the integration is done in the home-automation repo.
 
 ## Where things are
 
 | File | Contents |
 |---|---|
-| `lamp_network_slave.ino` | Setup, main loop, WiFi, switching between modes |
-| `config.h` | Pins, timeouts, defaults |
-| `common_datatypes.h` | `lamp_status`, the state shared by all modules; modes and UDP messages |
-| `MQTTHandler.*`, `UDPHandler.*` | The two `CommunicationHandler`s: commands, and music |
-| `LED_controller.*` | Owns the strip; runs the current mode |
-| `LED_Static_Effects.*`, `LED_Music_Effects.*` | The effects |
-| `OTA_updater_ESP32.*` | Web server for updates |
-| `network_credentials.h` | WiFi and passwords. Git-ignored; copy it from `network_credentials.example.h` |
-| `test/` | Tools that simulate the old master (not automatic tests) |
+| `lamp_network_slave.ino` | Setup, main loop, WiFi. The old master's part is under `LEGACY_MASTER` |
+| `config.h` | Pins, timeouts, defaults, limits |
+| `network_credentials.h` | WiFi, web login and broker. Git-ignored; copy it from `network_credentials.example.h` |
+| `LampConfig.*` | Settings stored in the lamp: name, room, `num_leds()` |
+| `LightState.*`, `HomeAssistantProtocol.*`, `Slug.h` | The light and the MQTT messages. No Arduino code: unit-tested in `test/` |
+| `HomeAssistantHandler.*` | Connection with the broker |
+| `LED_controller.*` | Owns the strip; smooth changes of the light, and the effects |
+| `LampWebServer.*`, `LampWebPage.h` | Web page, settings, updates |
+| `FirmwareGuard.*` | Goes back to the previous firmware if a new one does not work |
+| `LED_Static_Effects.*`, `LED_Music_Effects.*` | The effects. Only used with the old master for now |
+| `MQTTHandler.*`, `UDPHandler.*`, `CommunicationHandler.h` | Old master, only in `lamp_legacy` |
+| `common_datatypes.h` | `lamp_status`, the state shared by the old master's modules |
+| `tools/` | `ota` (release), `test-broker`, `version.py` (used by the build), `legacy_master/` (simulators) |
+| `docs/home-assistant.md` | The MQTT contract. Update it with every change of the messages |
 
 ## Rules
 
@@ -45,6 +48,15 @@ Agreed; an item marked *to build* is not in the code yet. Remove the mark when i
 9. **Simple over industrial.** It is a hobby project: say what was left out instead of building for every edge case.
 10. **Say what was really tested**: built, unit-tested, or seen on a real lamp.
 
-## Build
+## Build and test
 
-`pio run -e minilamp` builds and `pio run -e minilamp -t upload` flashes over USB. The other environments are in `platformio.ini`. Library and platform versions are pinned: ArduinoJson 6 (not 7), ESP32 Arduino core 2.x.
+| Command | What it does |
+|---|---|
+| `pio test -e native` | Unit tests, on the computer |
+| `pio run -e lamp`, `pio run -e lamp_legacy` | Build. Run both after changing shared code |
+| `pio run -e lamp -t upload` | Flash over USB (rule 2) |
+| `tools/ota <host>.local` | Release over WiFi and check it (rule 2); `--status` only reads |
+| `tools/test-broker start`, `sub`, `pub`, `stop` | Broker for tests in Docker |
+
+- Two builds at the same time delete each other's files: give one of them another folder with `PLATFORMIO_BUILD_DIR`.
+- The versions are pinned in `platformio.ini`: ArduinoJson 6 (not 7), ESP32 Arduino core 2.x.
