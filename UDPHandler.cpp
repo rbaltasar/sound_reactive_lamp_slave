@@ -83,7 +83,7 @@ uint8_t UDPHandler::compute_amplitude(uint8_t relative_amplitude)
 
   float amplitude = (float)relative_amplitude / 100.0;
 
-  amplitude *= NUM_LEDS;
+  amplitude *= num_leds();
 
   return (uint8_t)amplitude;
 }

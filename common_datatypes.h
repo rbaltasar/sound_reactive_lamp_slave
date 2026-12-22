@@ -107,7 +107,6 @@ struct lamp_status
   float light_amount; //Current light amount
   String IPAddress_string; //IP address
   String MACAddress_string; //MAC address
-  String ota_url; //URL for OTA sofware updates  
   system_state_var sysState; //System state
   init_struct initState; //Initialization state
 };

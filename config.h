@@ -3,14 +3,10 @@
 #define CONFIG_H
 
 //Hardware configuration
-/* Each lamp has its own number of LEDs. Selected by the PlatformIO environment (see platformio.ini).
- * With the Arduino IDE, change the value here */
-#if !defined NUM_LEDS
-#define NUM_LEDS 100 //Normal lamp: 60 / Minilamp: 38 / Christmas: 50
-#endif
-#if NUM_LEDS > 255
-#error "More than 255 LEDs are not supported (8 bit LED indexes)"
-#endif
+/* Size of the LED buffers. The number of LEDs of each lamp is set on its web page (see LampConfig.h) */
+#define MAX_LEDS 255 //Not more: 8 bit LED indexes
+#define MIN_LEDS 10 //Needed by some effects
+#define DEFAULT_LEDS 38 //Until it is set. Normal lamp: 60 / Minilamp: 38 / Christmas: 50
 #define IR_PIN 8
 
 #define NUM_MAX_LAMPS 6
@@ -23,6 +19,15 @@
 #define G_DEFAULT 218
 #define B_DEFAULT 107
 
+/* Duration of a change of the light, unless Home Assistant asks for another one */
+#define DEFAULT_TRANSITION 400
+#define FADE_STEP_INTERVAL 20
+/* Send the colors again from time to time, to repair LEDs disturbed by electrical noise */
+#define LED_REFRESH_INTERVAL 1000
+
+/* A new firmware must be reachable in this time. Otherwise the lamp goes back to the previous one */
+#define FIRMWARE_CONFIRM_TIMEOUT 180000
+
 /* Work as a standalone lamp if the master does not answer in this time after startup */
 #define INIT_COMM_TIMEOUT 15000
 #define ALIVE_PERIOD_MQTT 30000
@@ -33,6 +38,8 @@
 #define MQTT_RECONNECT_INTERVAL 5000
 /* Maximum time to wait for the broker. The LEDs are not updated meanwhile */
 #define MQTT_CONNECT_TIMEOUT 500
+/* Maximum time to wait for an answer of the broker, in seconds */
+#define MQTT_ANSWER_TIMEOUT 2
 
 #define AMBIENT_LIGHT_THRESHOLD 30.0
 #define AMBIENT_LIGHT_DELAY 150

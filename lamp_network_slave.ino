@@ -1,21 +1,26 @@
 
 
-#include <rom/rtc.h>
 #include "timeSync.h"
 # include <WiFi.h>
 #include "LED_controller.h"
-#include "UDPHandler.h"
-#include "OTA_updater_ESP32.h"
+#include "LampConfig.h"
+#include "LampWebServer.h"
+#include "FirmwareGuard.h"
+#if defined LEGACY_MASTER
 #include "MQTTHandler.h"
 #include "UDPHandler.h"
+#else
+#include "HomeAssistantHandler.h"
+#endif
+#include "fw_version.h"
 #include "network_credentials.h"
 
 /* ------------------------ */
 /* --- Global variables --- */
 /* ------------------------ */
 
-/* Web Server for OTA softare updates */
-OTAUpdater_ESP32 updater;
+/* Web page with the settings and the software updates */
+LampWebServer web_server;
 /* Shared memory containing the global configuration and state of the lamp */
 /* This object is shared within the LED Controller and the Communication Handler */
 state_tracker<lamp_status> lamp_state;
@@ -23,36 +28,75 @@ state_tracker<lamp_status> lamp_state;
 timeSync timer;
 /* LED controller object */
 LEDController LED_controller(&lamp_state.val,&timer);
+#if defined LEGACY_MASTER
 /* Polymorphic pointer. Shall point to the currently used communication class */
 CommunicationHandler* communication_handler;
 /* MQTT communication handler */
 MQTTHandler mqtt_handler(&lamp_state.val,&timer);
 /* UDP communication handler */
 UDPHandler udp_handler(&lamp_state.val,&timer);
+#else
+/* Connection with Home Assistant */
+HomeAssistantHandler home_assistant;
+/* Light that the LEDs are showing, or changing to */
+LightState shown_light;
+#endif
 
 /* WiFi connection state */
 bool m_wifi_connected = false;
 unsigned long m_last_wifi_attempt = 0;
-/* Host name used by the OTA software updates. Empty if not started */
-String m_ota_host_name;
+/* Time of the last connection */
+unsigned long m_wifi_connected_time = 0;
 unsigned long m_last_iteration_debug = 0;
 
-/* Reseat reason. Only for debugging reasons. Remove long term */
-RESET_REASON reset_reason_0;
-RESET_REASON reset_reason_1;
+/* A new firmware is accepted after this time with a working connection */
+#define FIRMWARE_CONFIRM_DELAY 10000
 
 void setup()
 {
-  
   Serial.begin(115200);
+  Serial.println("Lamp firmware " FW_VERSION);
 
-  /* Get reset reason */
-  //get_reset_reason();
+  FirmwareGuard::begin();
+  lamp_config.load();
 
   /* Setup the hardware */
-  setup_hardware(); 
+  setup_hardware();
 
-  /* Initial configuration of the lamp when the system is booted */
+#if defined LEGACY_MASTER
+  setup_legacy();
+#else
+  /* Be a lamp first: the light does not wait for any connection */
+  shown_light = home_assistant.light();
+  LED_controller.set_light(shown_light, DEFAULT_TRANSITION);
+#endif
+
+  /* Start the WiFi connection. It is established in the background */
+  setup_wifi();
+
+#if defined LEGACY_MASTER
+  /* Start with MQTT communication. Create object */
+  communication_handler = &mqtt_handler;
+  mqtt_handler.set_broker(mqtt_server, mqtt_username, mqtt_password);
+  communication_handler->configure();
+  communication_handler->begin();
+#else
+  LampIdentity identity;
+  identity.id = LampConfig::device_id().c_str();
+  identity.name = lamp_config.name().c_str();
+  identity.area = lamp_config.area().c_str();
+  identity.host_name = lamp_config.host_name().c_str();
+  identity.version = FW_VERSION;
+  home_assistant.begin(identity, mqtt_server, mqtt_port, mqtt_username, mqtt_password);
+#endif
+
+  Serial.println("Finished setup");
+}
+
+#if defined LEGACY_MASTER
+/* Initial configuration of the lamp when the system is booted */
+void setup_legacy()
+{
   lamp_state.val.lamp_mode = 99;
   lamp_state.val.color.R = 0;
   lamp_state.val.color.G = G_DEFAULT;
@@ -78,18 +122,9 @@ void setup()
   lamp_state.val.initState.start_time = millis();
 
   /* Setup finished. Show leds */
-  LED_controller.setLeds(lamp_state.val.color,0,NUM_LEDS/3);
-
-  /* Start the WiFi connection. It is established in the background */
-  setup_wifi();
-
-  /* Start with MQTT communication. Create object */  
-  communication_handler = &mqtt_handler;
-  communication_handler->configure();
-  communication_handler->begin();
-
-  Serial.println("Finished setup");
+  LED_controller.setLeds(lamp_state.val.color,0,num_leds()/3);
 }
+#endif
 
 /* Get the IP address in String format */
 String IpAddress2String(const IPAddress& ipAddress)
@@ -100,42 +135,6 @@ String IpAddress2String(const IPAddress& ipAddress)
   String(ipAddress[3])  ;
 }
 
-/* Print reset reason. TODO: remove long term */
-void print_reset_reason(RESET_REASON reason)
-{
-  switch ( reason)
-  {
-    case 1  : Serial.println ("Vbat power on reset");break;
-    case 3  : Serial.println ("Software reset digital core");break;
-    case 4  : Serial.println ("Legacy watch dog reset digital core");break;
-    case 5  : Serial.println ("Deep Sleep reset digital core");break;
-    case 6  : Serial.println ("Reset by SLC module, reset digital core");break;
-    case 7  : Serial.println ("Timer Group0 Watch dog reset digital core");break;
-    case 8  : Serial.println ("Timer Group1 Watch dog reset digital core");break;
-    case 9  : Serial.println ("RTC Watch dog Reset digital core");break;
-    case 10 : Serial.println ("Instrusion tested to reset CPU");break;
-    case 11 : Serial.println ("Time Group reset CPU");break;
-    case 12 : Serial.println ("Software reset CPU");break;
-    case 13 : Serial.println ("RTC Watch dog Reset CPU");break;
-    case 14 : Serial.println ("for APP CPU, reseted by PRO CPU");break;
-    case 15 : Serial.println ("Reset when the vdd voltage is not stable");break;
-    case 16 : Serial.println ("RTC Watch dog reset digital core and rtc module");break;
-    default : Serial.println ("NO_MEAN");
-  }
-}
-void get_reset_reason()
-{
-
-  reset_reason_0 = rtc_get_reset_reason(0);
-  reset_reason_1 = rtc_get_reset_reason(1);
-  
-  Serial.println("CPU0 reset reason:");
-  print_reset_reason(reset_reason_0);
-
-  Serial.println("CPU1 reset reason:");
-  print_reset_reason(reset_reason_0);
-}
-
 /* Start connecting to the WiFi network. Does not wait for the connection */
 void setup_wifi()
 {
@@ -143,6 +142,12 @@ void setup_wifi()
   Serial.print(ssid);
   Serial.println(" ...");
 
+  /* The settings are in the firmware: do not write them into the flash memory each time */
+  WiFi.persistent(false);
+  WiFi.setHostname(lamp_config.host_name().c_str());
+  WiFi.mode(WIFI_STA);
+  /* The power saving mode causes delays and lost connections */
+  WiFi.setSleep(false);
   WiFi.begin(ssid, password); // Connect to the network. Use network_credentials.h
   m_last_wifi_attempt = millis();
 
@@ -160,12 +165,18 @@ void handle_wifi()
     if(!m_wifi_connected)
     {
       m_wifi_connected = true;
+      m_wifi_connected_time = millis();
 
       /* Translate the IP address to String to have a unique name for MQTT client */
       lamp_state.val.IPAddress_string = IpAddress2String(WiFi.localIP());
       Serial.print("WiFi connection established! IP address: ");
       Serial.println(lamp_state.val.IPAddress_string);
+
+      /* Only has an effect the first time */
+      web_server.begin(lamp_config.host_name().c_str(), ota_username, ota_password, add_status);
     }
+    /* The lamp can be updated again: a new firmware is good enough to keep it */
+    if(web_server.is_started() && (millis() - m_wifi_connected_time) > FIRMWARE_CONFIRM_DELAY) FirmwareGuard::confirm();
     m_last_wifi_attempt = millis();
   }
   else
@@ -190,14 +201,18 @@ void setup_hardware()
   pinMode(LED_BUILTIN, OUTPUT);
 }
 
-/* Setup the OTA software update web server */
-void setup_OTA()
+/* Information for the web page */
+void add_status(JsonDocument& status)
 {
-  /* Credentials defined in network_credentials.h */
-  updater.begin(lamp_state.val.ota_url.c_str(), ota_username, ota_password);
-  m_ota_host_name = lamp_state.val.ota_url;
+#if defined LEGACY_MASTER
+  status["mode"] = lamp_state.val.lamp_mode;
+  status["mqtt"] = lamp_state.val.initState.isCompleted;
+#else
+  status["mqtt"] = home_assistant.is_connected();
+#endif
 }
 
+#if defined LEGACY_MASTER
 /* Update the current lamp mode */
 /* Switch between communication handlers when necessary */
 void mode_update()
@@ -335,17 +350,48 @@ void initComm()
   }
 }
 
+#endif
+
 /* Main loop */
 void loop()
 {
   /* Keep the WiFi connection */
   handle_wifi();
 
+#if defined LEGACY_MASTER
+  legacy_loop();
+#else
+  web_server.handle();
+  home_assistant.network_loop();
+
+  if(home_assistant.light() != shown_light)
+  {
+    shown_light = home_assistant.light();
+    LED_controller.set_light(shown_light, home_assistant.transition_ms());
+  }
+  LED_controller.feed_light();
+  delay(1); //Let the other tasks work
+#endif
+
+  if(web_server.is_restart_due())
+  {
+#if !defined LEGACY_MASTER
+    home_assistant.stop();
+#endif
+    ESP.restart();
+  }
+}
+
+#if defined LEGACY_MASTER
+void legacy_loop()
+{
   /* Execute the network loop of the currently used communication handler */
   communication_handler->network_loop();
 
   /* Do not lose the connection with the broker while UDP is being used */
   if(communication_handler != &mqtt_handler) mqtt_handler.keep_session();
+  /* No updates during the music modes */
+  else web_server.handle();
 
   switch(lamp_state.val.sysState)
   {
@@ -355,10 +401,6 @@ void loop()
       break;
       
     case NORMAL: 
-      /* Start OTA as soon as the master assigns an ID, or when the ID changes */
-      if(lamp_state.val.initState.isCompleted && lamp_state.val.ota_url != m_ota_host_name) setup_OTA();
-      /* Handle OTA */
-      if(communication_handler->get_comm_type() == MQTT) updater.OTA_handle();
       /* Check for requested updates */
       status_update();
       /* Feed the LED controller */
@@ -366,3 +408,4 @@ void loop()
       break;
   }
 }
+#endif

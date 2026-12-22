@@ -164,7 +164,7 @@ void LEDStaticEffects::Strobe(byte red, byte green, byte blue, int StrobeCount, 
 void LEDStaticEffects::Fire(int Cooling, int Sparking, int SpeedDelay)
 {
 
-  static byte heat[NUM_LEDS];
+  static byte heat[MAX_LEDS];
 
   unsigned long now = m_timer->getTime();
 
@@ -175,8 +175,8 @@ void LEDStaticEffects::Fire(int Cooling, int Sparking, int SpeedDelay)
     int cooldown;
 
     // Step 1.  Cool down every cell a little
-    for( int i = 0; i < NUM_LEDS; i++) {
-      cooldown = random(0, ((Cooling * 10) / NUM_LEDS) + 2);
+    for( int i = 0; i < num_leds(); i++) {
+      cooldown = random(0, ((Cooling * 10) / num_leds()) + 2);
 
       if(cooldown>heat[i]) {
         heat[i]=0;
@@ -186,7 +186,7 @@ void LEDStaticEffects::Fire(int Cooling, int Sparking, int SpeedDelay)
     }
 
     // Step 2.  Heat from each cell drifts 'up' and diffuses a little
-    for( int k= NUM_LEDS - 1; k >= 2; k--) {
+    for( int k= num_leds() - 1; k >= 2; k--) {
       heat[k] = (heat[k - 1] + heat[k - 2] + heat[k - 2]) / 3;
     }
 
@@ -198,7 +198,7 @@ void LEDStaticEffects::Fire(int Cooling, int Sparking, int SpeedDelay)
     }
 
     // Step 4.  Convert heat to LED colors
-    for( int j = 0; j < NUM_LEDS; j++) {
+    for( int j = 0; j < num_leds(); j++) {
       setPixelHeatColor(j, heat[j] );
     }
 
@@ -243,7 +243,7 @@ void LEDStaticEffects::HalloweenEyes(byte red, byte green, byte blue, int EyeWid
 
   randomSeed(analogRead(0));
 
-  int StartPoint  = random( 0, NUM_LEDS - (2*EyeWidth) - EyeSpace );
+  int StartPoint  = random( 0, num_leds() - (2*EyeWidth) - EyeSpace );
   int Start2ndEye = StartPoint + EyeWidth + EyeSpace;
 
   if ( ((now - m_last_iteration) > EndPause) && (order == 1)  )
@@ -317,7 +317,7 @@ void LEDStaticEffects::CylonBounce(byte red, byte green, byte blue, int EyeSize,
     m_last_iteration = now;
     if( order == 0 )
     {
-      if(i < NUM_LEDS-EyeSize-2)
+      if(i < num_leds()-EyeSize-2)
       {
         setAll(0,0,0);
         setPixel(i, red/10, green/10, blue/10);
@@ -387,7 +387,7 @@ void LEDStaticEffects::Twinkle(byte red, byte green, byte blue, int Count, int S
 
     if(i < Count)
     {
-      setPixel(random(NUM_LEDS),red,green,blue);
+      setPixel(random(num_leds()),red,green,blue);
       showStrip();
       i++;
     }
@@ -422,7 +422,7 @@ void LEDStaticEffects::TwinkleRandom(int Count, int SpeedDelay, bool OnlyOne)
 
     if(i < Count)
     {
-      setPixel(random(NUM_LEDS),random(0,255),random(0,255),random(0,255));
+      setPixel(random(num_leds()),random(0,255),random(0,255),random(0,255));
       showStrip();
       i++;
     }
@@ -453,7 +453,7 @@ void LEDStaticEffects::Sparkle(byte red, byte green, byte blue, int SpeedDelay)
 
   if(order == 0)
   {
-    Pixel = random(NUM_LEDS);
+    Pixel = random(num_leds());
     setPixel(Pixel,red,green,blue);
     showStrip();
 
@@ -493,7 +493,7 @@ void LEDStaticEffects::SnowSparkle(byte red, byte green, byte blue, int SparkleD
 
   if (order == 0)
   {
-    Pixel = random(NUM_LEDS);
+    Pixel = random(num_leds());
     fillAll(red,green,blue);
     setPixel(Pixel,0xff,0xff,0xff);
     showStrip();
@@ -535,10 +535,10 @@ void LEDStaticEffects::RunningLights(byte red, byte green, byte blue, int WaveDe
   {
     m_last_iteration = now;
 
-    if(position < NUM_LEDS*2)
+    if(position < num_leds()*2)
     {
       position++; // = 0; //Position + Rate;
-      for(int i=0; i<NUM_LEDS; i++) {
+      for(int i=0; i<num_leds(); i++) {
         // sine wave, 3 offset waves make a rainbow!
         //float level = sin(i+Position) * 127 + 128;
         //setPixel(i,level,0,0);
@@ -576,7 +576,7 @@ void LEDStaticEffects::colorWipe(byte red, byte green, byte blue, int SpeedDelay
   {
     m_last_iteration = now;
 
-    if(i < NUM_LEDS)
+    if(i < num_leds())
     {
       setPixel(i, red, green, blue);
       showStrip();
@@ -612,8 +612,8 @@ void LEDStaticEffects::rainbowCycle(int SpeedDelay)
     if(j < 256*5)
     {
       j++;
-      for(int i=0; i< NUM_LEDS; i++) {
-        c=Wheel(((i * 256 / NUM_LEDS) + j) & 255);
+      for(int i=0; i< num_leds(); i++) {
+        c=Wheel(((i * 256 / num_leds()) + j) & 255);
         setPixel(i, *c, *(c+1), *(c+2));
       }
       showStrip();
@@ -676,7 +676,7 @@ void LEDStaticEffects::theaterChase(byte red, byte green, byte blue, int SpeedDe
     m_last_iteration = now;
 
     fillAll(0,0,0);
-    for (int i=q; i < NUM_LEDS; i=i+3)
+    for (int i=q; i < num_leds(); i=i+3)
     {
       setPixel(i, red, green, blue);    //turn every third pixel on
     }
@@ -711,7 +711,7 @@ void LEDStaticEffects::theaterChaseRainbow(int SpeedDelay)
     m_last_iteration = now;
 
     fillAll(0,0,0);
-    for (int i=0; i+q < NUM_LEDS; i=i+3)
+    for (int i=0; i+q < num_leds(); i=i+3)
     {
       c = Wheel( (i+j) % 255);
       setPixel(i+q, *c, *(c+1), *(c+2));    //turn every third pixel on
@@ -861,7 +861,7 @@ void LEDStaticEffects::BouncingColoredBalls(int BallCount, byte colors[][3], boo
         }
       }
     }
-    bouncing_mem->Position[i] = round( bouncing_mem->Height[i] * (NUM_LEDS - 1) / StartHeight);
+    bouncing_mem->Position[i] = round( bouncing_mem->Height[i] * (num_leds() - 1) / StartHeight);
   }
 
   // Draw only complete frames: do not show the background without the balls
@@ -901,24 +901,24 @@ void LEDStaticEffects::meteorRain(byte red, byte green, byte blue, byte meteorSi
     m_last_iteration = now;
 
     // fade brightness all LEDs one step
-    for(int j=0; j<NUM_LEDS; j++) {
+    for(int j=0; j<num_leds(); j++) {
       if( (!meteorRandomDecay) || (random(10)>5) ) {
         fadeToBlack(j, meteorTrailDecay );
       }
     }
 
     // draw meteor
-    int position = dir ? i : NUM_LEDS - 1 - i;
+    int position = dir ? i : num_leds() - 1 - i;
     for(int j = 0; j < meteorSize; j++) {
       int pixel = dir ? position - j : position + j;
-      if( (pixel < NUM_LEDS) && (pixel >= 0) ) {
+      if( (pixel < num_leds()) && (pixel >= 0) ) {
         setPixel(pixel, red, green, blue);
       }
     }
     showStrip();
 
     // let the meteor leave the strip before starting again
-    if( ++i >= NUM_LEDS + NUM_LEDS/3 + meteorSize ) i = 0;
+    if( ++i >= num_leds() + num_leds()/3 + meteorSize ) i = 0;
   }
   m_effect_state[0] = i;
 }
@@ -956,7 +956,7 @@ void LEDStaticEffects::fadeAllToBlack(byte fadeValue, int SpeedDelay)
   if ( ((now - m_last_iteration) > SpeedDelay) )
   {
     m_last_iteration = now;
-    for(int i = 0; i < NUM_LEDS; i++) fadeToBlack(i, fadeValue);
+    for(int i = 0; i < num_leds(); i++) fadeToBlack(i, fadeValue);
     showStrip();
   }
 }
@@ -977,12 +977,12 @@ void LEDStaticEffects::showStrip()
 // Set a LED color (not yet visible)
 void LEDStaticEffects::setPixel(int Pixel, byte red, byte green, byte blue)
 {
-  if(Pixel >= NUM_LEDS)
+  if(Pixel >= num_leds())
   {
     Serial.println("ERROR: Led memory size exceeded");
     Serial.print("Idx ");
     Serial.println(Pixel);
-    Pixel = NUM_LEDS - 1;
+    Pixel = num_leds() - 1;
   }
 
  #ifdef ADAFRUIT_NEOPIXEL_H
@@ -1007,7 +1007,7 @@ void LEDStaticEffects::setAll(byte red, byte green, byte blue)
 // Set all LEDs to a given color (not yet visible)
 void LEDStaticEffects::fillAll(byte red, byte green, byte blue)
 {
-  for(int i = 0; i < NUM_LEDS; i++ )
+  for(int i = 0; i < num_leds(); i++ )
   {
     setPixel(i, red, green, blue);
   }

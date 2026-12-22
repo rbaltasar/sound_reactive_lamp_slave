@@ -32,7 +32,9 @@ private:
   unsigned long m_last_alive_rx; 
 
   /* MQTT settings */
-  const char* mqtt_server = "192.168.2.118";
+  const char* m_server;
+  const char* m_username;
+  const char* m_password;
 
   String topic_subscribe_list[NUM_SUBSCRIBED_TOPICS] = {
     "lamp_network/mode_request",
@@ -58,6 +60,8 @@ public:
 
   MQTTHandler(lamp_status* m_lamp_status_request,timeSync* timer);
 
+  /* Call it before configure() */
+  void set_broker(const char* server, const char* username, const char* password);
   void begin();
   void stop();
   void configure();

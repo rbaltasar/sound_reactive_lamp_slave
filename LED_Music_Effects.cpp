@@ -206,14 +206,14 @@ void LEDMusicEffects::shift_leds(
   delay(delay_ms);
 }
 
-/* Translate from an amplitude in number of leds [0-NUM_LEDS] to a suitable amplitude for bubble effect */
+/* Translate from an amplitude in number of leds [0-number of leds] to a suitable amplitude for bubble effect */
 /* Apply smooth transition from old amplitude towards new amplitude */
 uint8_t LEDMusicEffects::compute_bubble_amplitude(uint8_t amplitude)
 {
   uint8_t targetAmplitude;
 
   /* The thresholds are relative [0-100], so that the effect does not depend on the number of leds */
-  amplitude = ((uint16_t)amplitude * 100) / NUM_LEDS;
+  amplitude = ((uint16_t)amplitude * 100) / num_leds();
 
   /* Compute target amplitude */
   if(amplitude > 75) targetAmplitude = 5;
@@ -234,7 +234,7 @@ void LEDMusicEffects::bubble_effect(
   uint8_t r, //new color
   uint8_t g, //new color
   uint8_t b, //new color
-  uint8_t amplitude, //effect amplitude. Range [0-NUM_LEDS]
+  uint8_t amplitude, //effect amplitude. Range [0-number of leds]
   uint8_t direction, //effect direction
   bool& isNewPayload //new payload received indication
 )
@@ -273,21 +273,21 @@ void LEDMusicEffects::bubble_effect(
     
     if(direction == 0) //Up 
     {
-      shift_leds(0, NUM_LEDS, amplitude, true, 0, r, g, b);
+      shift_leds(0, num_leds(), amplitude, true, 0, r, g, b);
     }
     else if(direction == 1) //Down
     {
-      shift_leds(0, NUM_LEDS, amplitude, false, 0, r, g, b);
+      shift_leds(0, num_leds(), amplitude, false, 0, r, g, b);
     }
     else if(direction == 2) //Middle-out
     {
-      shift_leds(0, NUM_LEDS / 2 , amplitude, false, 0, r, g, b);
-      shift_leds(NUM_LEDS / 2, NUM_LEDS, amplitude, true, 0, r, g, b); 
+      shift_leds(0, num_leds() / 2 , amplitude, false, 0, r, g, b);
+      shift_leds(num_leds() / 2, num_leds(), amplitude, true, 0, r, g, b); 
     }
     else if(direction == 3) //Out-middle
     {
-      shift_leds(0, NUM_LEDS / 2 , amplitude, true, 0, r, g, b);
-      shift_leds(NUM_LEDS / 2, NUM_LEDS, amplitude, false, 0, r, g, b);      
+      shift_leds(0, num_leds() / 2 , amplitude, true, 0, r, g, b);
+      shift_leds(num_leds() / 2, num_leds(), amplitude, false, 0, r, g, b);      
     }
   }
 }
@@ -355,7 +355,7 @@ void LEDMusicEffects::generate_static_colors(
   hsv_color = rgb2hsv(rgb_color);
 
   /* Increment the Hue for each led */
-  for(uint8_t i = 0; i < NUM_LEDS; i++)
+  for(uint8_t i = 0; i < num_leds(); i++)
   {
     hsv_color.h += increment;
     if(hsv_color.h > 360.0) hsv_color.h = 0.0; //Circular increment between [0,360]
@@ -486,21 +486,21 @@ void LEDMusicEffects::power_bars_effect(
     {
       if(direction == 0) //Up
       {
-        print_amplitude_color(0, NUM_LEDS, true, amplitude, r, g, b);
+        print_amplitude_color(0, num_leds(), true, amplitude, r, g, b);
       }
       else if(direction == 1) //Down
       {
-        print_amplitude_color(0, NUM_LEDS, false, amplitude, r, g, b);
+        print_amplitude_color(0, num_leds(), false, amplitude, r, g, b);
       }
       else if(direction == 2) //Middle-out
       {
-        print_amplitude_color(NUM_LEDS / 2, NUM_LEDS, true, amplitude / 2, r, g, b);
-        print_amplitude_color(0, NUM_LEDS / 2, false , amplitude / 2, r, g, b);
+        print_amplitude_color(num_leds() / 2, num_leds(), true, amplitude / 2, r, g, b);
+        print_amplitude_color(0, num_leds() / 2, false , amplitude / 2, r, g, b);
       }
       else if(direction == 3) //Out-middle
       {
-        print_amplitude_color(NUM_LEDS / 2, NUM_LEDS, false, amplitude / 2, r, g, b);
-        print_amplitude_color(0, NUM_LEDS / 2, true , amplitude / 2, r, g, b);
+        print_amplitude_color(num_leds() / 2, num_leds(), false, amplitude / 2, r, g, b);
+        print_amplitude_color(0, num_leds() / 2, true , amplitude / 2, r, g, b);
       }
     }
     /* Static color effect */
@@ -508,21 +508,21 @@ void LEDMusicEffects::power_bars_effect(
     {
       if(direction == 0) //Up
       {
-        print_amplitude_static(0, NUM_LEDS, true, amplitude, r, g, b, increment);
+        print_amplitude_static(0, num_leds(), true, amplitude, r, g, b, increment);
       }
       else if(direction == 1) //Down
       {
-        print_amplitude_static(0, NUM_LEDS, false, amplitude, r, g, b, increment);
+        print_amplitude_static(0, num_leds(), false, amplitude, r, g, b, increment);
       }
       else if(direction == 2) //Middle-out
       {
-        print_amplitude_static(NUM_LEDS / 2, NUM_LEDS, true, amplitude / 2, r, g, b, increment);
-        print_amplitude_static(0, NUM_LEDS / 2, false , amplitude / 2, r, g, b, increment);
+        print_amplitude_static(num_leds() / 2, num_leds(), true, amplitude / 2, r, g, b, increment);
+        print_amplitude_static(0, num_leds() / 2, false , amplitude / 2, r, g, b, increment);
       }
       else if(direction == 3) //Out-middle
       {
-        print_amplitude_static(NUM_LEDS / 2, NUM_LEDS, false, amplitude / 2, r, g, b, increment);
-        print_amplitude_static(0, NUM_LEDS / 2, true , amplitude / 2, r, g, b, increment);
+        print_amplitude_static(num_leds() / 2, num_leds(), false, amplitude / 2, r, g, b, increment);
+        print_amplitude_static(0, num_leds() / 2, true , amplitude / 2, r, g, b, increment);
       }
     }
 

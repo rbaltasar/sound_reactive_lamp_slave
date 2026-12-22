@@ -8,6 +8,7 @@
 #endif
 
 #include "config.h"
+#include "LampConfig.h"
 #include "common_datatypes.h"
 #include "AsyncUDP.h"
 #include <freertos/FreeRTOS.h>

@@ -3,7 +3,12 @@
 
 LEDController::LEDController(lamp_status* lamp_status_request, timeSync* timer):
 m_lamp_status_request(lamp_status_request),
-m_timer(timer)
+m_timer(timer),
+m_output({CRGB(0, 0, 0), 0}),
+m_fading(false),
+m_fade_start(0),
+m_last_show(0),
+m_fade_duration(0)
 {
   /* Create static effects object */
   m_static_effects = new LEDStaticEffects(this, m_leds, m_timer);
@@ -30,27 +35,87 @@ void LEDController::resync()
 void LEDController::setup()
 {
   /* Configure LED stripe */
-  FastLED.addLeds<WS2812, LED_PIN, GRB>(m_leds, NUM_LEDS);
+  CLEDController& strip = FastLED.addLeds<WS2812, LED_PIN, GRB>(m_leds, MAX_LEDS);
+  /* The dithering needs a continuous refresh. Without it, the colors would be wrong */
+  FastLED.setDither(DISABLE_DITHER);
   
-  /* Reset color */
-  setAllLeds( (RGBcolor){0,0,0}, 0 );
+  /* Switch off the whole strip, also the LEDs that are not used */
+  FastLED.clear(true);
+  strip.setLeds(m_leds, num_leds());
+}
+
+/* Start a change to the given light, from whatever is visible now */
+void LEDController::set_light(const LightState& light, uint32_t transition_ms)
+{
+  m_fade_from = m_output;
+  m_fade_to.level = light.on ? brightness_to_output(light.brightness) : 0;
+  /* Keep the color while switching off, and start with the right one when switching on */
+  m_fade_to.color = light.on ? CRGB(light.r, light.g, light.b) : m_output.color;
+  if(m_output.level == 0) m_fade_from.color = m_fade_to.color;
+
+  m_fade_start = millis();
+  m_fade_duration = transition_ms;
+  m_fading = true;
+}
+
+/* Value between two others. The progress goes from 0 to 1 */
+static uint8_t interpolate(uint8_t from, uint8_t to, float progress)
+{
+  return lroundf(from + ((float)to - from) * progress);
+}
+
+/* Do the next step of the change of the light, if it is already time for it */
+void LEDController::feed_light()
+{
+  unsigned long now = millis();
+  unsigned long since_last_show = now - m_last_show;
+
+  if(!m_fading)
+  {
+    if(since_last_show >= LED_REFRESH_INTERVAL) show_output();
+    return;
+  }
+
+  unsigned long elapsed = now - m_fade_start;
+  if(elapsed >= m_fade_duration)
+  {
+    m_output = m_fade_to;
+    m_fading = false;
+  }
+  else
+  {
+    if(since_last_show < FADE_STEP_INTERVAL) return;
+    float progress = (float)elapsed / m_fade_duration;
+    m_output.color.r = interpolate(m_fade_from.color.r, m_fade_to.color.r, progress);
+    m_output.color.g = interpolate(m_fade_from.color.g, m_fade_to.color.g, progress);
+    m_output.color.b = interpolate(m_fade_from.color.b, m_fade_to.color.b, progress);
+    m_output.level = interpolate(m_fade_from.level, m_fade_to.level, progress);
+  }
+  show_output();
+}
+
+void LEDController::show_output()
+{
+  fill_solid(m_leds, num_leds(), m_output.color);
+  FastLED.show(m_output.level);
+  m_last_show = millis();
 }
 
 /* Set all leds with the same color */
 void LEDController::setAllLeds(RGBcolor color, unsigned long delay_ms)
 {
-  setLeds(color,delay_ms,NUM_LEDS);
+  setLeds(color,delay_ms,num_leds());
 }
 
 /* Set a defined number of LEDs with the same color, with or without erasing the non-set leds */
-void LEDController::setLeds(RGBcolor color, unsigned long delay_ms, uint8_t num_leds, bool erase_others)
+void LEDController::setLeds(RGBcolor color, unsigned long delay_ms, uint8_t count, bool erase_others)
 {
   /* Clip value */
   color.R > 255 ? color.R = 255 : color.R = color.R;
   color.G > 255 ? color.G = 255 : color.G = color.G;
   color.B > 255 ? color.B = 255 : color.B = color.B;
   /* Set requested leds */
-  for(uint8_t i = 0; i < num_leds; i++ )
+  for(uint8_t i = 0; i < count; i++ )
   {
     m_leds[i] = CRGB(color.R, color.G, color.B);
     /* Updating the strip takes some ms. Do it for each led only if a delay is requested */
@@ -63,7 +128,7 @@ void LEDController::setLeds(RGBcolor color, unsigned long delay_ms, uint8_t num_
   /* Eras non-requested led */
   if(erase_others)
   {
-    for(uint8_t i = num_leds; i < NUM_LEDS; i++ )
+    for(uint8_t i = count; i < num_leds(); i++ )
     {
       m_leds[i] = CRGB(0, 0, 0);
     }
@@ -100,10 +165,10 @@ void LEDController::feed()
         m_static_effects->Fire(55, 120,m_lamp_status_request->effect_speed);
         break;
       case HALLOWEEN_EYES:
-        m_static_effects->HalloweenEyes(m_lamp_status_request->color.R, m_lamp_status_request->color.G, m_lamp_status_request->color.B, NUM_LEDS/5, 2, true, 1, m_lamp_status_request->effect_speed,  m_lamp_status_request->effect_delay);
+        m_static_effects->HalloweenEyes(m_lamp_status_request->color.R, m_lamp_status_request->color.G, m_lamp_status_request->color.B, num_leds()/5, 2, true, 1, m_lamp_status_request->effect_speed,  m_lamp_status_request->effect_delay);
         break;         
       case CYCLON_BOUNCE:
-        m_static_effects->CylonBounce(m_lamp_status_request->color.R, m_lamp_status_request->color.G, m_lamp_status_request->color.B, NUM_LEDS/5, m_lamp_status_request->effect_speed, m_lamp_status_request->effect_delay);
+        m_static_effects->CylonBounce(m_lamp_status_request->color.R, m_lamp_status_request->color.G, m_lamp_status_request->color.B, num_leds()/5, m_lamp_status_request->effect_speed, m_lamp_status_request->effect_delay);
         break;
       case TWINKLE:
         m_static_effects->Twinkle(m_lamp_status_request->color.R, m_lamp_status_request->color.G, m_lamp_status_request->color.B, 16, m_lamp_status_request->effect_speed, false);
@@ -149,7 +214,7 @@ void LEDController::feed()
       }
       case METEOR_RAIN:
       {
-         int meteor_size = constrain((int)m_lamp_status_request->effect_amount, 1, NUM_LEDS / 2);
+         int meteor_size = constrain((int)m_lamp_status_request->effect_amount, 1, num_leds() / 2);
          int trail_decay = constrain((int)m_lamp_status_request->effect_amount / 2, MIN_METEOR_TRAIL_DECAY, 255);
          m_static_effects->meteorRain(m_lamp_status_request->color.R, m_lamp_status_request->color.G, m_lamp_status_request->color.B, meteor_size, trail_decay, true, m_lamp_status_request->effect_speed);
          break;

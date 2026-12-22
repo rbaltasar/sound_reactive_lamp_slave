@@ -13,13 +13,21 @@ m_last_alive_rx(0)
   
 }
 
+/* Set the address of the broker and the login. An empty user name means no login */
+void MQTTHandler::set_broker(const char* server, const char* username, const char* password)
+{
+  m_server = server;
+  m_username = strlen(username) > 0 ? username : NULL;
+  m_password = m_username != NULL ? password : NULL;
+}
+
 /* Start communication */
 void MQTTHandler::configure() 
 {
   /* Set client */
   m_client.setClient(espClient);
   /* Define MQTT broker */
-  m_client.setServer(mqtt_server, 1883);
+  m_client.setServer(m_server, 1883);
   /* Define callback function */
   m_client.setCallback(std::bind(&MQTTHandler::callback, this, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3));
 
@@ -215,8 +223,6 @@ void MQTTHandler::callback(char* topic, byte* payload, unsigned int length) {
       /* Update shared memory */
       m_lamp_status_request->deviceID = root["id"];
       m_lamp_status_request->hasDeviceID = true;
-      String ota_url = "lamp" + String(m_lamp_status_request->deviceID + 1);
-      m_lamp_status_request->ota_url = ota_url.c_str();//root["url"];
       m_lamp_status_request->lamp_mode = root["mode"];      
       m_lamp_status_request->initState.isCompleted = true;
 
@@ -225,7 +231,6 @@ void MQTTHandler::callback(char* topic, byte* payload, unsigned int length) {
 
       Serial.print("Successfull communication setup. Device ID: ");
       Serial.println(m_lamp_status_request->deviceID);
-      Serial.println(m_lamp_status_request->ota_url);
     }     
   }
 }
@@ -315,7 +320,7 @@ void MQTTHandler::unsubscribe_topics()
 bool MQTTHandler::is_broker_reachable()
 {
   WiFiClient probe;
-  bool reachable = probe.connect(mqtt_server, 1883, MQTT_CONNECT_TIMEOUT);
+  bool reachable = probe.connect(m_server, 1883, MQTT_CONNECT_TIMEOUT);
   probe.stop();
   return reachable;
 }
@@ -335,7 +340,7 @@ void MQTTHandler::reconnect()
   }
 
   // Attempt to connect
-  if (m_client.connect(m_lamp_status_request->IPAddress_string.c_str())) //Unique name for each instance of a slave
+  if (m_client.connect(m_lamp_status_request->IPAddress_string.c_str(), m_username, m_password)) //Unique name for each instance of a slave
   {
     Serial.println("connected");
 

@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""Release a firmware to a lamp over WiFi, and check that the lamp runs it.
+
+    tools/ota cocina-1.local              build and install
+    tools/ota cocina-1.local --status     only show the state of the lamp
+    tools/ota cocina-1.local --file firmware.bin   install an existing file
+
+The login is read from network_credentials.h.
+"""
+import argparse
+import base64
+import http.client
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import uuid
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# The lamp confirms a new firmware after some seconds, or goes back to the old one after 3 minutes
+RESTART_TIMEOUT = 240
+
+
+def fail(message):
+    sys.exit(f"ERROR: {message}")
+
+
+def read_login():
+    path = os.path.join(ROOT, "network_credentials.h")
+    try:
+        text = open(path, encoding="utf-8").read()
+    except OSError:
+        fail("network_credentials.h not found (copy network_credentials.example.h)")
+    values = []
+    for name in ("ota_username", "ota_password"):
+        match = re.search(rf'^\s*const char\s*\*\s*{name}\s*=\s*"((?:[^"\\]|\\.)*)"', text, re.M)
+        if not match or not match.group(1):
+            fail(f"{name} is empty in network_credentials.h")
+        values.append(re.sub(r"\\(.)", r"\1", match.group(1)))
+    return "Basic " + base64.b64encode(":".join(values).encode()).decode()
+
+
+def build(environment):
+    pio = shutil.which("pio") or os.path.expanduser("~/.local/bin/pio")
+    if subprocess.run([pio, "run", "-e", environment, "-s"], cwd=ROOT).returncode != 0:
+        fail("the build failed. Nothing was installed")
+    return os.path.join(ROOT, ".pio", "build", environment, "firmware.bin")
+
+
+def build_id(firmware):
+    """First bytes of the checksum of the program, as the lamp reports it"""
+    if len(firmware) < 0xD0 or firmware[0] != 0xE9 or firmware[32:36] != b"\x32\x54\xcd\xab":
+        fail("this file is not a firmware for the lamp")
+    return firmware[0xB0:0xB8].hex()
+
+
+def get_status(host, login, timeout=5):
+    connection = http.client.HTTPConnection(host, timeout=timeout)
+    try:
+        connection.request("GET", "/status", headers={"Authorization": login})
+        answer = connection.getresponse()
+        body = answer.read()
+    finally:
+        connection.close()
+    if answer.status == 401:
+        fail("the lamp rejected the login")
+    if answer.status != 200:
+        raise OSError(f"HTTP {answer.status}")
+    return json.loads(body)
+
+
+def upload(host, login, firmware):
+    boundary = uuid.uuid4().hex
+    head = (f'--{boundary}\r\nContent-Disposition: form-data; name="update"; filename="firmware.bin"\r\n'
+            "Content-Type: application/octet-stream\r\n\r\n").encode()
+    tail = f"\r\n--{boundary}--\r\n".encode()
+    connection = http.client.HTTPConnection(host, timeout=30)
+    try:
+        connection.putrequest("POST", "/update")
+        connection.putheader("Authorization", login)
+        connection.putheader("X-OTA-Update", "1")
+        connection.putheader("Content-Type", f"multipart/form-data; boundary={boundary}")
+        connection.putheader("Content-Length", str(len(head) + len(firmware) + len(tail)))
+        connection.endheaders()
+        connection.send(head)
+        shown = -1
+        for start in range(0, len(firmware), 8192):
+            connection.send(firmware[start:start + 8192])
+            percent = min(100, (start + 8192) * 100 // len(firmware))
+            if percent // 10 != shown:
+                shown = percent // 10
+                print(f"\rUploading: {percent} %", end="", flush=True)
+        connection.send(tail)
+        answer = connection.getresponse()
+        text = answer.read().decode(errors="replace")
+    finally:
+        print()
+        connection.close()
+    if answer.status != 200:
+        fail(f"{text or answer.status}. The lamp keeps its version")
+
+
+def wait_for(host, login, expected):
+    end = time.monotonic() + RESTART_TIMEOUT
+    announced = False
+    time.sleep(3)
+    while time.monotonic() < end:
+        try:
+            status = get_status(host, login)
+        except (OSError, http.client.HTTPException, ValueError):
+            time.sleep(1)
+            continue
+        if status["build"] == expected and not status["on_trial"]:
+            return status
+        if status["build"] != expected and status["rolled_back"]:
+            fail(f"the new firmware did not work. The lamp went back to {status['version']}")
+        if status["build"] == expected and not announced:
+            announced = True
+            print("The new firmware is running. Waiting until the lamp confirms it...")
+        time.sleep(1)
+    fail("the lamp did not come back with the new firmware. Check it with --status")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("host", help="host name or IP address of the lamp")
+    parser.add_argument("--env", default="lamp", help="PlatformIO environment (default: lamp)")
+    parser.add_argument("--file", help="install this file instead of building")
+    parser.add_argument("--status", action="store_true", help="only show the state of the lamp")
+    arguments = parser.parse_args()
+
+    login = read_login()
+    try:
+        status = get_status(arguments.host, login)
+    except (OSError, http.client.HTTPException) as error:
+        fail(f"the lamp does not answer at {arguments.host} ({error})")
+    if arguments.status:
+        print(json.dumps(status, indent=2, ensure_ascii=False))
+        return
+
+    print(f"{status['name']}: {status['leds']} LEDs, version {status['version']}, signal {status['rssi']} dBm")
+    path = arguments.file or build(arguments.env)
+    try:
+        with open(path, "rb") as file:
+            firmware = file.read()
+    except OSError as error:
+        fail(f"the firmware file can't be read ({error})")
+    expected = build_id(firmware)
+    if expected == status["build"]:
+        print("The lamp already runs this firmware")
+        return
+
+    start = time.monotonic()
+    try:
+        upload(arguments.host, login, firmware)
+    except (OSError, http.client.HTTPException) as error:
+        fail(f"the upload was interrupted ({error}). The lamp keeps its version")
+    status = wait_for(arguments.host, login, expected)
+    print(f"Done in {time.monotonic() - start:.0f} s. {status['name']} runs version {status['version']}")
+
+
+if __name__ == "__main__":
+    main()
