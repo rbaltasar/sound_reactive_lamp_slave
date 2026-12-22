@@ -171,7 +171,7 @@ void MQTTHandler::callback(char* topic, byte* payload, unsigned int length) {
     
     /* Value conversion. TODO: improve */
     int rcv = root["speed"];
-    rcv = 1000 - 10 * rcv;
+    rcv = 1000 - 10 * constrain(rcv, 0, 100); //Must not be negative
     /* Update shared memory */
     m_lamp_status_request->effect_speed = rcv; //Delay in ms
     Serial.print("Effect speed requested: ");
