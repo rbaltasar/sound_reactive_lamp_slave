@@ -12,7 +12,7 @@ struct LightState
   uint8_t r = R_DEFAULT;
   uint8_t g = G_DEFAULT;
   uint8_t b = B_DEFAULT;
-  uint8_t brightness = 128; //Kept while the lamp is off. Never 0
+  uint8_t brightness = POWER_UP_BRIGHTNESS; //Kept while the lamp is off. Never 0
 
   bool operator==(const LightState& other) const
   {

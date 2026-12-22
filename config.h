@@ -18,6 +18,10 @@
 #define R_DEFAULT 255
 #define G_DEFAULT 218
 #define B_DEFAULT 107
+/* Brightness when the lamp gets power [1-255] */
+#if !defined POWER_UP_BRIGHTNESS
+#define POWER_UP_BRIGHTNESS 128
+#endif
 
 /* Duration of a change of the light, unless Home Assistant asks for another one */
 #define DEFAULT_TRANSITION 400

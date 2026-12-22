@@ -38,6 +38,10 @@ void LEDController::setup()
   CLEDController& strip = FastLED.addLeds<WS2812, LED_PIN, GRB>(m_leds, MAX_LEDS);
   /* The dithering needs a continuous refresh. Without it, the colors would be wrong */
   FastLED.setDither(DISABLE_DITHER);
+#if defined MAX_MILLIAMPS
+  /* Dim the strip when it would need more current than this */
+  FastLED.setMaxPowerInVoltsAndMilliamps(5, MAX_MILLIAMPS);
+#endif
   
   /* Switch off the whole strip, also the LEDs that are not used */
   FastLED.clear(true);
