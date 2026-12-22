@@ -7,6 +7,14 @@
 #define MAX_LEDS 255 //Not more: 8 bit LED indexes
 #define MIN_LEDS 10 //Needed by some effects
 #define DEFAULT_LEDS 38 //Until it is set. Normal lamp: 60 / Minilamp: 38 / Christmas: 50
+/* Current of the power supply of the lamp, in mA. Also set on the web page */
+#define DEFAULT_SUPPLY 1000
+#define MIN_SUPPLY 500
+#define MAX_SUPPLY 20000
+/* Part of it for the ESP32, with the peaks of the WiFi. The strip gets the rest */
+#define CONTROLLER_MILLIAMPS 400
+/* Limit of the strip after a restart caused by low voltage: the supply cannot give what was expected */
+#define LOW_VOLTAGE_MILLIAMPS 100
 #define IR_PIN 8
 
 #define NUM_MAX_LAMPS 6

@@ -13,7 +13,7 @@ Firmware for ESP32 lamps with a WS2812B strip (Arduino framework, built with Pla
 - **Own firmware, not ESPHome or WLED**, to keep the effects and music modes. This is an exception to ADR-0007 of home-automation.
 - **Home Assistant over MQTT discovery**: on/off, colour and brightness only.
 - **The old master protocol** (handshake, lamp IDs, `id_mask`, UDP music) stays in the code behind a build option, off by default.
-- **One firmware for every lamp.** The number of LEDs and the name are stored in the lamp and set on its web page.
+- **One firmware for every lamp.** The number of LEDs, the current of the power supply and the name are stored in the lamp and set on its web page.
 - **Releases go over WiFi**, by the lamp's web page or one command from the Mac, and a firmware that can't get back on the network is rolled back. USB is for the first flash and for rescue.
 - **On power-up** the lamp switches on at once with the default warm colour at full brightness, with or without network.
 - **No Home Assistant work here.** This repo ends at the lamp and its MQTT contract; the integration is done in the home-automation repo.
@@ -25,7 +25,7 @@ Firmware for ESP32 lamps with a WS2812B strip (Arduino framework, built with Pla
 | `lamp_network_slave.ino` | Setup, main loop, WiFi. The old master's part is under `LEGACY_MASTER` |
 | `config.h` | Pins, timeouts, defaults, limits |
 | `network_credentials.h` | WiFi, web login and broker. Git-ignored; copy it from `network_credentials.example.h` |
-| `LampConfig.*` | Settings stored in the lamp: name, room, `num_leds()` |
+| `LampConfig.*` | Settings stored in the lamp: name, room, `num_leds()`, power supply |
 | `LightState.*`, `HomeAssistantProtocol.*`, `Slug.h` | The light and the MQTT messages. No Arduino code: unit-tested in `test/` |
 | `HomeAssistantHandler.*` | Connection with the broker |
 | `LED_controller.*` | Owns the strip; smooth changes of the light, and the effects |

@@ -59,6 +59,7 @@ progress { width: 100%; height: .6rem; margin-top: .9rem; accent-color: var(--ac
 <label>Name<input name="name" maxlength="32" required></label>
 <label>Room, suggested to Home Assistant<input name="area" maxlength="32"></label>
 <label>Number of LEDs<input name="leds" type="number" min="10" max="255" required></label>
+<label>Power supply, in mA (1 A = 1000). Never more than its label says<input name="supply" type="number" min="500" max="20000" required></label>
 <button>Save and restart</button>
 <p id="settings_result" class="message" role="status"></p>
 </form>
@@ -88,7 +89,7 @@ async function getStatus() {
 function render(s) {
   $('name').textContent = document.title = s.name;
   const rows = [
-    ['Version', s.version + (s.on_trial ? ' (on trial)' : '')], ['LEDs', s.leds], ['WiFi', signal(s.rssi)],
+    ['Version', s.version + (s.on_trial ? ' (on trial)' : '')], ['LEDs', s.leds], ['Power supply', s.supply + ' mA'], ['WiFi', signal(s.rssi)],
     ['MQTT', s.mqtt ? 'connected' : 'not connected'], ['Address', `${s.host}.local, ${s.ip}`],
     ['Running for', duration(s.uptime)], ['Last start', s.reset_reason], ['Free memory', Math.round(s.free_memory / 1024) + ' KB']];
   $('state').replaceChildren(...rows.flatMap(([label, value]) => {
@@ -97,9 +98,10 @@ function render(s) {
     return [dt, dd];
   }));
   if (!filled) {
-    for (const key of ['name', 'area', 'leds']) $('settings').elements[key].value = s[key];
+    for (const key of ['name', 'area', 'leds', 'supply']) $('settings').elements[key].value = s[key];
     filled = true;
   }
+  if (s.reset_reason === 'low voltage' && !s.rolled_back) return show('connection', 'The lamp restarted because its power supply is too weak. The light is dimmed until the next start. Check the supply, its cable and the value below.', 'bad');
   show('connection', s.rolled_back ? 'The last update did not work. The lamp went back to this version.' : '', 'bad');
 }
 

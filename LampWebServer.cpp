@@ -124,6 +124,7 @@ void LampWebServer::send_status()
   status["name"] = lamp_config.name();
   status["area"] = lamp_config.area();
   status["leds"] = lamp_config.num_leds();
+  status["supply"] = lamp_config.supply();
   status["host"] = lamp_config.host_name();
   status["id"] = LampConfig::device_id();
   status["version"] = FW_VERSION;
@@ -150,10 +151,14 @@ void LampWebServer::save_settings()
   name.trim();
   area.trim();
 
-  if(!lamp_config.save(name, area, server.arg("leds").toInt()))
+  /* Newer than the others: keep the value if a tool does not send it */
+  int supply = server.hasArg("supply") ? server.arg("supply").toInt() : lamp_config.supply();
+
+  if(!lamp_config.save(name, area, server.arg("leds").toInt(), supply))
   {
-    server.send(400, "text/plain", "Not saved: use a name of up to " + String(MAX_NAME_LENGTH) + " characters and " +
-                String(MIN_LEDS) + " to " + String(MAX_LEDS) + " LEDs");
+    server.send(400, "text/plain", "Not saved: use a name of up to " + String(MAX_NAME_LENGTH) + " characters, " +
+                String(MIN_LEDS) + " to " + String(MAX_LEDS) + " LEDs, and " + String(MIN_SUPPLY) + " to " +
+                String(MAX_SUPPLY) + " mA");
     return;
   }
   server.send(200, "text/plain", "Saved");

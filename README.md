@@ -21,10 +21,17 @@ The music and light effects need the old Node-RED master: see [Old master](#old-
    ```
 
    The strip can need more than 2 A, too much for a USB port: do not feed it from the computer.
-5. Open the web page and set the name, the room and the number of LEDs. A new lamp is called `Lamp` and the end of its
+5. Open the web page and set the name, the room, the number of LEDs and the current of the power supply. A new lamp is called `Lamp` and the end of its
    MAC address, for example `http://lamp-ee38.local`. The serial monitor (`pio device monitor`) shows the address.
 
 The same firmware is used for all lamps. The settings are stored in the lamp and survive the updates.
+
+### Power supply
+
+A strip at full white needs up to 60 mA for each LED, and the ESP32 up to 400 mA more. The lamp dims itself when a
+color needs more than its power supply can give, so it needs to know the current on the label of the supply. It assumes
+1 A until you set it. With a higher value than the real one, the lamp restarts when it is bright. After such a restart it
+stays very dim until it is switched off and on.
 
 ## Software updates over WiFi
 

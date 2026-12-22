@@ -65,20 +65,21 @@ lamps: your own repo's rules still apply to everything else.
 
 ## 3. Change the settings of a lamp
 
-Three settings are stored in each lamp and survive updates: `name` (1 to 32 bytes), `area` (0 to 32 bytes) and `leds`
-(10 to 255). An accented letter takes 2 bytes. A person uses the web page; an agent uses its HTTP interface:
+Four settings are stored in each lamp and survive updates: `name` (1 to 32 bytes), `area` (0 to 32 bytes), `leds`
+(10 to 255) and `supply`, the current of its power supply in mA (500 to 20000, 1000 by default). **Never set `supply`
+above what the label of the supply says: ask the owner.** An accented letter takes 2 bytes. A person uses the web page; an agent uses its HTTP interface:
 
 | Request | Answer |
 |---|---|
 | `GET /status` | JSON with the state, [see below](#the-fields-of-status) |
-| `POST /settings` | Form fields `name`, `area`, `leds`. `200` and a restart, or `400` and nothing changes |
+| `POST /settings` | Form fields `name`, `area`, `leds`, `supply`. `200` and a restart, or `400` and nothing changes |
 | `POST /restart` | `200` and a restart |
 | `POST /update` | Used by `tools/ota` |
 
 All need the login (`ota_username`, `ota_password`) with HTTP basic authentication, and every `POST` also the header
 `X-OTA-Update: 1`. Without them: `401` and `403`.
 
-- **Always send the three fields.** A missing `area` is erased, and a missing `leds` is rejected.
+- **Always send all the fields.** A missing `area` is erased and a missing `leds` is rejected. A missing `supply` is kept.
 - **Not while `on_trial` is true**: the restart would undo the update.
 - **A new name changes the host name** after the restart: "Cocina 1" becomes `cocina-1.local`. Use names that give
   different host names. The MQTT topics don't change, since they use the MAC address.
@@ -98,8 +99,8 @@ ota = module_from_spec(spec_from_loader("ota", loader))
 loader.exec_module(ota)
 
 host, changes = sys.argv[1], dict(a.split("=", 1) for a in sys.argv[2:])
-if not changes or set(changes) - {"name", "area", "leds"}:
-    sys.exit("ERROR: use name=, area= or leds=")
+if not changes or set(changes) - {"name", "area", "leds", "supply"}:
+    sys.exit("ERROR: use name=, area=, leds= or supply=")
 login = ota.read_login()
 try:
     before = ota.get_status(host, login)
@@ -107,7 +108,7 @@ except ota.WrongLogin:
     sys.exit("ERROR: the lamp rejected the login")
 if before["on_trial"]:
     sys.exit("ERROR: a new firmware is on trial. Try again in some seconds")
-wanted = {key: str(before[key]) for key in ("name", "area", "leds")} | changes
+wanted = {key: str(before[key]) for key in ("name", "area", "leds", "supply")} | changes
 
 connection = http.client.HTTPConnection(host, timeout=10)
 connection.request("POST", "/settings", urllib.parse.urlencode(wanted), {
@@ -139,7 +140,7 @@ EOF
 
 | Field | Meaning |
 |---|---|
-| `name`, `area`, `leds`, `host`, `id` | The settings, the host name without `.local`, and the `<id>` of the MQTT topics |
+| `name`, `area`, `leds`, `supply`, `host`, `id` | The settings, the host name without `.local`, and the `<id>` of the MQTT topics |
 | `version` | Commit of the firmware. With `-dirty`, it had uncommitted changes |
 | `build` | Checksum of the program: the only sure way to know which firmware it is |
 | `on_trial` | New firmware, not confirmed yet |

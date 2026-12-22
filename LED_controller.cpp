@@ -38,10 +38,20 @@ void LEDController::setup()
   CLEDController& strip = FastLED.addLeds<WS2812, LED_PIN, GRB>(m_leds, MAX_LEDS);
   /* The dithering needs a continuous refresh. Without it, the colors would be wrong */
   FastLED.setDither(DISABLE_DITHER);
+
+  /* Dim the strip when it would need more current than the power supply can give */
 #if defined MAX_MILLIAMPS
-  /* Dim the strip when it would need more current than this */
-  FastLED.setMaxPowerInVoltsAndMilliamps(5, MAX_MILLIAMPS);
+  uint32_t limit = MAX_MILLIAMPS;
+#else
+  uint32_t limit = lamp_config.supply() - CONTROLLER_MILLIAMPS;
 #endif
+  /* Without this, a wrong value could restart the lamp forever */
+  if(esp_reset_reason() == ESP_RST_BROWNOUT && limit > LOW_VOLTAGE_MILLIAMPS)
+  {
+    Serial.println("Restarted by low voltage: the light is limited until the next start");
+    limit = LOW_VOLTAGE_MILLIAMPS;
+  }
+  FastLED.setMaxPowerInVoltsAndMilliamps(5, limit);
   
   /* Switch off the whole strip, also the LEDs that are not used */
   FastLED.clear(true);
