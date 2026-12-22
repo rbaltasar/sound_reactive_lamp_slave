@@ -50,7 +50,7 @@ State:
 
 ## Behaviour to know in automations
 
-- **After a power cut the lamp switches on** (warm color, brightness 128) and reports it. It does not remember its last
+- **After a power cut the lamp switches on** (warm color, full brightness) and reports it. It does not remember its last
   state. An automation that wants it off at night has to switch it off when it becomes available again.
 - With Home Assistant or the broker down, the lamp keeps its light. Its plug or wall switch always works.
 - Effects and music are not available in this version.

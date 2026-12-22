@@ -21,7 +21,7 @@ void test_power_up_light()
   TEST_ASSERT_EQUAL(255, light.r);
   TEST_ASSERT_EQUAL(218, light.g);
   TEST_ASSERT_EQUAL(107, light.b);
-  TEST_ASSERT_EQUAL(128, light.brightness);
+  TEST_ASSERT_EQUAL(255, light.brightness);
 }
 
 void test_full_command()
@@ -56,7 +56,7 @@ void test_brightness_zero_is_off_and_remembers()
 {
   TEST_ASSERT_TRUE(command(R"({"state":"ON","brightness":0})"));
   TEST_ASSERT_FALSE(light.on);
-  TEST_ASSERT_EQUAL(128, light.brightness);
+  TEST_ASSERT_EQUAL(255, light.brightness);
 }
 
 void test_invalid_commands_change_nothing()

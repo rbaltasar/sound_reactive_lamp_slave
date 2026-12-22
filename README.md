@@ -3,7 +3,7 @@
 Firmware for ESP32 lamps with a WS2812B LED strip. Each lamp appears in Home Assistant as a light, with on/off, color
 and brightness, over MQTT. It has a web page for its settings and for software updates.
 
-The lamp switches on as soon as it gets power, with a warm color at middle brightness. It does not need WiFi, a broker
+The lamp switches on as soon as it gets power, with a warm color at full brightness. It does not need WiFi, a broker
 or Home Assistant for that, and keeps trying to connect in the background.
 
 The music and light effects need the old Node-RED master: see [Old master](#old-master).

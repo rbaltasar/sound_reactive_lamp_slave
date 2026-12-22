@@ -20,7 +20,7 @@
 #define B_DEFAULT 107
 /* Brightness when the lamp gets power [1-255] */
 #if !defined POWER_UP_BRIGHTNESS
-#define POWER_UP_BRIGHTNESS 128
+#define POWER_UP_BRIGHTNESS 255
 #endif
 
 /* Duration of a change of the light, unless Home Assistant asks for another one */

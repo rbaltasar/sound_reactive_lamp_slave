@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include "config.h"
 
-/* What the user asked for. The default is the light at power-up: warm, at middle brightness */
+/* What the user asked for. The default is the light at power-up: warm, at full brightness */
 struct LightState
 {
   bool on = true;

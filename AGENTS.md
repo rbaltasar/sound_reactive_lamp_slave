@@ -13,7 +13,7 @@ Firmware for ESP32 lamps with a WS2812B strip (Arduino framework, built with Pla
 - **The old master protocol** (handshake, lamp IDs, `id_mask`, UDP music) stays in the code behind a build option, off by default.
 - **One firmware for every lamp.** The number of LEDs and the name are stored in the lamp and set on its web page.
 - **Releases go over WiFi**, by the lamp's web page or one command from the Mac, and a firmware that can't get back on the network is rolled back. USB is for the first flash and for rescue.
-- **On power-up** the lamp switches on at once with the default warm colour at middle brightness, with or without network.
+- **On power-up** the lamp switches on at once with the default warm colour at full brightness, with or without network.
 - **No Home Assistant work here.** This repo ends at the lamp and its MQTT contract; the integration is done in the home-automation repo.
 
 ## Where things are
