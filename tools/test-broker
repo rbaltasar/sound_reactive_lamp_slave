@@ -17,7 +17,7 @@ case "${1:-}" in
     docker rm -f "$name" >/dev/null 2>&1 || true
     docker run -d --name "$name" -p 1883:1883 -e PASSWORD="$(cat "$dir/password")" \
       -v "$PWD/$dir/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro" eclipse-mosquitto:2 \
-      sh -c 'mosquitto_passwd -b -c /mosquitto/data/passwords lamp "$PASSWORD" && chown mosquitto: /mosquitto/data/passwords && exec mosquitto -c /mosquitto/config/mosquitto.conf' >/dev/null
+      sh -c 'rm -f /mosquitto/data/passwords; mosquitto_passwd -b -c /mosquitto/data/passwords lamp "$PASSWORD" && chown mosquitto: /mosquitto/data/passwords && exec mosquitto -c /mosquitto/config/mosquitto.conf' >/dev/null
     echo "Broker running on port 1883 of this computer (user: lamp)" ;;
   sub) docker exec "$name" mosquitto_sub -u lamp -P "$(cat "$dir/password")" -v -t "${2:-#}" ;;
   pub) docker exec "$name" mosquitto_pub -u lamp -P "$(cat "$dir/password")" -t "$2" -m "$3" ;;
