@@ -176,7 +176,8 @@ void setup_hardware()
 /* Setup the OTA software update web server */
 void setup_OTA()
 {
-  updater.begin(lamp_state.val.ota_url.c_str());
+  /* Credentials defined in network_credentials.h */
+  updater.begin(lamp_state.val.ota_url.c_str(), ota_username, ota_password);
 }
 
 /* Update the current lamp mode */

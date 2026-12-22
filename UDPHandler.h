@@ -21,6 +21,8 @@ private:
   AsyncUDP m_UDP;
   /* Intermediate buffer for fast callback handling */
   uint8_t m_message[6 * NUM_MAX_LAMPS];
+  /* Number of valid bytes in the intermediate buffer */
+  size_t m_message_length;
   /* Local shadow of lamp status for intermediate buffering */
   lamp_status m_lamp_status_request_local;
   /* Local states */
@@ -32,6 +34,7 @@ private:
   /* Private functions */
   void synchronize(unsigned long delay_ms);
   UDP_Message_Id get_msg_id(uint8_t msgID);
+  size_t get_min_msg_length(UDP_Message_Id msg_id);
   void process_message();
   void send_alive();
   uint8_t compute_amplitude(uint8_t relative_amplitude);

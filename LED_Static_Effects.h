@@ -15,6 +15,9 @@
 
 class LEDController;
 
+/* Maximum number of balls in the bouncing balls effect (one color defined for each) */
+#define MAX_BOUNCING_BALLS 10
+
 struct bouncing_mem_struct
 {
   float* ImpactVelocity = NULL;
@@ -35,6 +38,7 @@ private:
   CRGB* leds;
   timeSync* m_timer;
   bouncing_mem_struct m_bouncing_mem;
+  int m_ball_count; //Number of balls the bouncing memory was allocated for
 
   int m_effect_state[3];
   bool start_sequence;

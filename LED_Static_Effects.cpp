@@ -9,6 +9,7 @@ m_timer(timer)
 {
   start_sequence = true;
   m_last_iteration = 0;
+  m_ball_count = 0;
 }
 
 LEDStaticEffects::~LEDStaticEffects()
@@ -821,6 +822,12 @@ void LEDStaticEffects::BouncingColoredBalls(int BallCount, byte colors[][3], boo
   int StartHeight = 1;
   float ImpactVelocityStart = sqrt( -2 * Gravity * StartHeight );
 
+  /* Limit the number of balls to the number of available colors */
+  BallCount = constrain(BallCount, 1, MAX_BOUNCING_BALLS);
+
+  /* The number of balls can change while the effect is running. Restart it with the right memory size */
+  if(!start_sequence && BallCount != m_ball_count) end_effect();
+
   int ballsStillBouncing;
   bouncing_mem_struct* bouncing_mem;
   if(start_sequence)
@@ -829,6 +836,7 @@ void LEDStaticEffects::BouncingColoredBalls(int BallCount, byte colors[][3], boo
     ballsStillBouncing = 1;
     /* Allocate memory */
     bouncing_mem = allocate_bouncing_mem(BallCount);
+    m_ball_count = BallCount;
     start_sequence = false;
     /* Initialize memory */
     for (int i = 0 ; i < BallCount ; i++)

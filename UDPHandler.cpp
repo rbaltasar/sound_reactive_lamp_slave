@@ -2,6 +2,7 @@
 
 UDPHandler::UDPHandler(lamp_status* lamp_status_request,timeSync* timer):
 CommunicationHandler(lamp_status_request,UDP,timer),
+m_message_length(0),
 m_received_mode_select(false),
 m_received_msg(false),
 m_received_config(false),
@@ -50,9 +51,13 @@ void UDPHandler::begin()
 
         m_UDP.onPacket([this](AsyncUDPPacket packet) {
 
+            /* Discard empty packets and packets that do not fit into the local buffer */
+            if(packet.length() == 0 || packet.length() > sizeof(m_message)) return;
+
             /* Copy message into local buffer */
             noInterrupts();
             memcpy(m_message, packet.data(), packet.length());
+            m_message_length = packet.length();
             m_received_msg = true;          
             interrupts();
 
@@ -69,11 +74,14 @@ void UDPHandler::begin()
 }
 
 /* Convert a relative amplitude in an interval [0-100] to an absolute amplitude
- * proportional to the number of leds
+ * proportional to the number of leds. Values above 100 are clipped, so that
+ * the result never exceeds the number of leds
  * Todo: Non UDP-relevant, move to music effects
  */
 uint8_t UDPHandler::compute_amplitude(uint8_t relative_amplitude)
 {
+  if(relative_amplitude > 100) relative_amplitude = 100;
+
   float amplitude = (float)relative_amplitude / 100.0;
 
   amplitude *= NUM_LEDS;
@@ -81,9 +89,33 @@ uint8_t UDPHandler::compute_amplitude(uint8_t relative_amplitude)
   return (uint8_t)amplitude;
 }
 
+/* Minimum number of bytes needed to interpret a message of the given type */
+size_t UDPHandler::get_min_msg_length(UDP_Message_Id msg_id)
+{
+  switch(msg_id)
+  {
+    case MODE_SELECT: return sizeof(udp_mode_select);
+    case SYNC_REQ: return sizeof(udp_sync_req);
+    case CONFIGURATION: return sizeof(udp_music_mode_configuration);
+    case PAYLOAD_SINGLE: return sizeof(udp_payload_msg);
+    case PAYLOAD_WINDOW: return offsetof(udp_payload_window_spectrum_msg, payload); //Payload elements are checked separately
+    default: return 1;
+  }
+}
+
 void UDPHandler::process_message()
 {
-  switch(get_msg_id(m_message[0]))
+  UDP_Message_Id msg_id = get_msg_id(m_message[0]);
+
+  /* Discard truncated messages. The rest of the buffer contains data from older messages */
+  if(m_message_length < get_min_msg_length(msg_id))
+  {
+    Serial.println("Truncated UDP message discarded");
+    m_received_msg = false;
+    return;
+  }
+
+  switch(msg_id)
   {
     case MODE_SELECT:
     {
@@ -186,6 +218,14 @@ void UDPHandler::process_message()
       Serial.println("Received Window Payload msg:");
       Serial.print("Size: ");
       Serial.println(msg_struct.numMsg);
+
+      /* Discard messages announcing more elements than supported or received */
+      if(msg_struct.numMsg > NUM_MAX_LAMPS ||
+         m_message_length < offsetof(udp_payload_window_spectrum_msg, payload) + msg_struct.numMsg * sizeof(udp_payload))
+      {
+        Serial.println("Invalid window payload size. Message discarded");
+        break;
+      }
 
       /* Loop over all received frequency windows */
       for(uint8_t i=0; i < msg_struct.numMsg; i++)

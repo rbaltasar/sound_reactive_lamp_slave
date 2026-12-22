@@ -128,7 +128,7 @@ void LEDController::feed()
          break;
       case BOUNCING_COLORED_BALLS:
       {
-         byte color[10][3] = { {m_lamp_status_request->color.R, m_lamp_status_request->color.G, m_lamp_status_request->color.B},
+         byte color[MAX_BOUNCING_BALLS][3] = { {m_lamp_status_request->color.R, m_lamp_status_request->color.G, m_lamp_status_request->color.B},
                                     {m_lamp_status_request->color.G, m_lamp_status_request->color.B, m_lamp_status_request->color.R},
                                     {m_lamp_status_request->color.B, m_lamp_status_request->color.R, m_lamp_status_request->color.G},
                                     {m_lamp_status_request->color.R, m_lamp_status_request->color.R, m_lamp_status_request->color.G},
@@ -182,8 +182,16 @@ void LEDController::update_mode()
       setAllLeds( (RGBcolor){0,0,0}, 0 );
       break;
     case 1: //Switch On (with brightness
-      setAllLeds( (RGBcolor){m_lamp_status_request->color.R / m_lamp_status_request->brightness,m_lamp_status_request->color.G / m_lamp_status_request->brightness,m_lamp_status_request->color.B / m_lamp_status_request->brightness}, 0 );
+    {
+      /* The brightness is a divisor. Never divide by 0 */
+      uint8_t divisor = m_lamp_status_request->brightness > 0 ? m_lamp_status_request->brightness : 1;
+      RGBcolor color;
+      color.R = m_lamp_status_request->color.R / divisor;
+      color.G = m_lamp_status_request->color.G / divisor;
+      color.B = m_lamp_status_request->color.B / divisor;
+      setAllLeds(color, 0);
       break;
+    }
     case 4: //Ambient light effect
       ambient_light_effect();
       break;    

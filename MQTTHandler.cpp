@@ -61,14 +61,23 @@ void MQTTHandler::callback(char* topic, byte* payload, unsigned int length) {
   Serial.print("With length: ");
   Serial.println(length);
 
-  /* Parse JSON object */
-  StaticJsonDocument<128> root;
-  DeserializationError error = deserializeJson(root, payload);
+  /* Alive check topic. Handled before parsing, since only the arrival of the message matters */
+  if(strcmp(topic,"lamp_network/alive_rx") == 0)
+  {
+    /* Update last alive check received to keep communication alive */
+    m_last_alive_rx = millis();
+    return;
+  }
+
+  /* Parse JSON object. The payload is not null-terminated: the length is needed */
+  StaticJsonDocument<256> root;
+  DeserializationError error = deserializeJson(root, payload, length);
 
   /* Test if parsing succeeded */
   if (error) {
-    Serial.print("deserializeMsgPack() failed: ");
+    Serial.print("deserializeJson() failed: ");
     Serial.println(error.c_str());
+    return;
   }
 
   /* Filter for topics */
@@ -103,9 +112,10 @@ void MQTTHandler::callback(char* topic, byte* payload, unsigned int length) {
     
     int rcv = root["intensity"];
     
-    /* Value conversion. TODO: improve */
+    /* Value conversion: the brightness is used as a divisor, from 1 (brightest) to 10. 
+     * Must never be 0. TODO: improve */
     if(rcv == 0) rcv = 255;    
-    else rcv = 11 - rcv;    
+    else rcv = 11 - constrain(rcv, 1, 10);    
     
     /* Update shared memory */
     m_lamp_status_request->brightness = rcv;
@@ -118,8 +128,8 @@ void MQTTHandler::callback(char* topic, byte* payload, unsigned int length) {
     /* Check if this message is targeted for this node */
     if(!is_targeted_device((uint8_t)root["id_mask"],m_lamp_status_request->deviceID)) return;  
     
-    /* Update shared memory */
-    if(m_lamp_status_request->brightness > 0){
+    /* Update shared memory. 1 is the brightest level (used as a divisor) */
+    if(m_lamp_status_request->brightness > 1){
       m_lamp_status_request->brightness--;
     }
     Serial.print("Brightness requested: ");
@@ -199,7 +209,7 @@ void MQTTHandler::callback(char* topic, byte* payload, unsigned int length) {
   {
     /* Check if the handshake is addressed to this node. Before ID assignation the MAC address is the unique identifier */
     const char* mac_request = root["mac"];
-    if(strcmp(mac_request,m_lamp_status_request->MACAddress_string.c_str()) == 0)
+    if(mac_request != NULL && strcmp(mac_request,m_lamp_status_request->MACAddress_string.c_str()) == 0)
     {
       /* Update shared memory */
       m_lamp_status_request->deviceID = root["id"];
@@ -210,13 +220,6 @@ void MQTTHandler::callback(char* topic, byte* payload, unsigned int length) {
 
       Serial.println(m_lamp_status_request->ota_url);
     }     
-  }
-  
-  /* Alive check topic */
-  else if(strcmp(topic,"lamp_network/alive_rx") == 0)
-  {
-    /* Update last alive check received to keep communication alive */
-    m_last_alive_rx = millis();
   }
 }
 
