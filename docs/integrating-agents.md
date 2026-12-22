@@ -339,5 +339,11 @@ that freezes (about 3 min 20 s, reported correctly by `tools/ota`; `rolled_back`
 over HTTP, and the colours: red, green and blue are right, and the owner chose the default warm one (255, 147, 41) by eye.
 At a very low brightness the colours are less exact, since each channel has only a few steps.
 
+Power, on the same lamp: with a 1 A supply and no limit, the full warm light restarted it by low voltage, and the update was
+undone. With the limit (`supply`) and a 2 A supply it ran without a restart at full white with constant WiFi traffic: for
+20 s with `supply` 1000, and for 60 s with 2000. Not tested: `supply` 1000 with a real 1 A supply, and the very dim light
+after a restart by low voltage.
+
 Not yet: the live broker and Home Assistant, several lamps, changing the credentials over WiFi, the effects, and
-`lamp_legacy` on a lamp. The settings script above was only run against a simulated lamp.
+`lamp_legacy` on a lamp. The settings script above was only run against a simulated lamp,
+and before `supply` was added.
