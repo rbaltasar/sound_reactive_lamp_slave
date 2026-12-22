@@ -2,9 +2,8 @@
 
 UDPHandler::UDPHandler(lamp_status* lamp_status_request,timeSync* timer):
 CommunicationHandler(lamp_status_request,UDP,timer),
-m_message_length(0),
+m_rx_queue(NULL),
 m_received_mode_select(false),
-m_received_msg(false),
 m_received_config(false),
 m_received_color_payload(false),
 m_last_alive_tx(0),
@@ -35,42 +34,42 @@ void UDPHandler::begin()
 {
   Serial.println("Starting UDP communication handler");
  
-  /* Ignore the first msg after begin --> may be corrupted data in UDP buffer --> prevent switch to MQTT */
-  m_received_msg = false;
+  /* Discard messages from a previous session */
+  if(m_rx_queue == NULL) m_rx_queue = xQueueCreate(UDP_QUEUE_LENGTH, sizeof(udp_rx_message));
+  else xQueueReset(m_rx_queue);
+
   m_received_mode_select = false;
   m_received_color_payload = false;
   m_received_config = false;
+  m_lamp_status_request_local.resync = false;
 
-  /* Avoid reset due to timeout when starting UDP communication */
+  /* Avoid timeout when starting UDP communication */
   m_last_alive_rx = millis();
 
   /* Default effect delay */
   m_lamp_status_request->effect_delay = 30;
 
-  if(m_UDP.listenMulticast(IPAddress(239,1,2,3), 7001)) {
+  if(m_rx_queue != NULL && m_UDP.listenMulticast(IPAddress(239,1,2,3), 7001))
+  {
+    m_UDP.onPacket([this](AsyncUDPPacket packet) { on_packet(packet); });
+  }
+  else Serial.println("Error starting UDP communication");
+}
 
-        m_UDP.onPacket([this](AsyncUDPPacket packet) {
+/* Called from the UDP task. Only hands over the message to the main loop */
+void UDPHandler::on_packet(AsyncUDPPacket& packet)
+{
+  udp_rx_message message;
 
-            /* Discard empty packets and packets that do not fit into the local buffer */
-            if(packet.length() == 0 || packet.length() > sizeof(m_message)) return;
+  /* Discard empty packets and packets that do not fit into the message buffer */
+  if(packet.length() == 0 || packet.length() > sizeof(message.data)) return;
 
-            /* Copy message into local buffer */
-            noInterrupts();
-            memcpy(m_message, packet.data(), packet.length());
-            m_message_length = packet.length();
-            m_received_msg = true;          
-            interrupts();
+  message.remote_ip = (uint32_t)packet.remoteIP();
+  message.length = packet.length();
+  memcpy(message.data, packet.data(), packet.length());
 
-            /* Reset alive check timer (Rx direction) */
-            m_last_alive_rx = millis();
-
-            /* Store IP address of the master */
-            m_master_ip = packet.remoteIP();
-
-            //Serial.print("Received packet from: ");
-            //Serial.println(m_master_ip);
-        });       
-    }
+  /* Do not wait if the queue is full: the message is lost */
+  xQueueSend(m_rx_queue, &message, 0);
 }
 
 /* Convert a relative amplitude in an interval [0-100] to an absolute amplitude
@@ -103,15 +102,14 @@ size_t UDPHandler::get_min_msg_length(UDP_Message_Id msg_id)
   }
 }
 
-void UDPHandler::process_message()
+void UDPHandler::process_message(const uint8_t* data, size_t length)
 {
-  UDP_Message_Id msg_id = get_msg_id(m_message[0]);
+  UDP_Message_Id msg_id = get_msg_id(data[0]);
 
-  /* Discard truncated messages. The rest of the buffer contains data from older messages */
-  if(m_message_length < get_min_msg_length(msg_id))
+  /* Discard truncated messages */
+  if(length < get_min_msg_length(msg_id))
   {
     Serial.println("Truncated UDP message discarded");
-    m_received_msg = false;
     return;
   }
 
@@ -120,7 +118,8 @@ void UDPHandler::process_message()
     case MODE_SELECT:
     {
       
-      udp_mode_select msg_struct = *((udp_mode_select*)m_message);
+      udp_mode_select msg_struct;
+      memcpy(&msg_struct, data, sizeof(msg_struct));
 
       m_lamp_status_request_local.lamp_mode = msg_struct.mode_select;
 
@@ -133,7 +132,8 @@ void UDPHandler::process_message()
     }
     case SYNC_REQ:
     {
-      udp_sync_req msg_struct = *((udp_sync_req*)m_message);
+      udp_sync_req msg_struct;
+      memcpy(&msg_struct, data, sizeof(msg_struct));
 
       m_lamp_status_request_local.resync = true;
 
@@ -146,7 +146,8 @@ void UDPHandler::process_message()
     case CONFIGURATION:
     {
       
-      udp_music_mode_configuration msg_struct = *((udp_music_mode_configuration*)m_message);
+      udp_music_mode_configuration msg_struct;
+      memcpy(&msg_struct, data, sizeof(msg_struct));
 
       m_lamp_status_request_local.effect_delay = msg_struct.effect_delay;
       m_lamp_status_request_local.effect_direction = msg_struct.effect_direction;
@@ -169,17 +170,22 @@ void UDPHandler::process_message()
     }
     case PAYLOAD_SINGLE:
     {
-      udp_payload_msg msg_struct = *((udp_payload_msg*)m_message);
+      udp_payload_msg msg_struct;
+      memcpy(&msg_struct, data, sizeof(msg_struct));
 
       /* Check if this message is targeted for this node */
       if(!is_targeted_device(msg_struct.payload.mask,m_lamp_status_request->deviceID))
       {
-        /* With single payload, a message addressed to this node is discarded
+        /* With single payload, a message not addressed to this node is discarded
          * The effect must be zero
          */
-        m_lamp_status_request_local.color.R = 0;
-        m_lamp_status_request_local.color.G = 0;
-        m_lamp_status_request_local.color.B = 0;
+        /* In ENERGY BAR COLOR the color is the configured base color, which must be kept */
+        if(m_lamp_status_request->lamp_mode != (100 + ENERGY_BAR_COLOR))
+        {
+          m_lamp_status_request_local.color.R = 0;
+          m_lamp_status_request_local.color.G = 0;
+          m_lamp_status_request_local.color.B = 0;
+        }
         m_lamp_status_request_local.amplitude = 0;
       }
       else
@@ -213,7 +219,8 @@ void UDPHandler::process_message()
     }
     case PAYLOAD_WINDOW:
     {
-      udp_payload_window_spectrum_msg msg_struct = (*(udp_payload_window_spectrum_msg*)m_message); 
+      udp_payload_window_spectrum_msg msg_struct;
+      memcpy(&msg_struct, data, length < sizeof(msg_struct) ? length : sizeof(msg_struct));
 
       Serial.println("Received Window Payload msg:");
       Serial.print("Size: ");
@@ -221,7 +228,7 @@ void UDPHandler::process_message()
 
       /* Discard messages announcing more elements than supported or received */
       if(msg_struct.numMsg > NUM_MAX_LAMPS ||
-         m_message_length < offsetof(udp_payload_window_spectrum_msg, payload) + msg_struct.numMsg * sizeof(udp_payload))
+         length < offsetof(udp_payload_window_spectrum_msg, payload) + msg_struct.numMsg * sizeof(udp_payload))
       {
         Serial.println("Invalid window payload size. Message discarded");
         break;
@@ -266,8 +273,7 @@ void UDPHandler::process_message()
     }
     case PAYLOAD_FULL:
     {
-      udp_payload_full_spectrum_msg msg_struct = *((udp_payload_full_spectrum_msg*)m_message);
-
+      /* Not supported yet */
       Serial.print("Received Full Payload msg: [");
       Serial.println("]");
         
@@ -277,8 +283,6 @@ void UDPHandler::process_message()
     default:
       break;                 
   }
-
-  m_received_msg = false;
 
 }
 
@@ -304,24 +308,16 @@ void UDPHandler::send_alive()
   
   uint8_t nodeId = m_lamp_status_request->deviceID;
 
-  if(m_master_ip != 0)
+  if((uint32_t)m_master_ip != 0)
   {
     m_UDP.writeTo(&nodeId, sizeof(nodeId), m_master_ip, 7002);
   }
   
 }
 
-void UDPHandler::network_loop()
+/* Make the content of the last processed message available for the rest of the system */
+void UDPHandler::update_shared_memory()
 {
-  /* Read the message from the intermediate buffer and extract the information */
-  if(m_received_msg)
-  {
-    noInterrupts();
-    process_message();
-    interrupts();
-  }
-
-  /* Synchronous update of the shared memory */
   if(m_received_color_payload)
   {
     m_lamp_status_request->color.R = m_lamp_status_request_local.color.R;
@@ -331,24 +327,42 @@ void UDPHandler::network_loop()
     m_lamp_status_request->new_payload = true;
     m_received_color_payload = false;
   }
-  else if(m_received_mode_select)
+  if(m_received_mode_select)
   {
     m_lamp_status_request->lamp_mode = m_lamp_status_request_local.lamp_mode;
     m_received_mode_select = false;
     Serial.println("Updating shared mode");
     Serial.println(m_lamp_status_request->lamp_mode);
   }
-  else if(m_received_config)
+  if(m_received_config)
   {
     m_lamp_status_request->effect_delay = m_lamp_status_request_local.effect_delay;
     m_lamp_status_request->effect_direction = m_lamp_status_request_local.effect_direction;
     m_lamp_status_request->color_increment = m_lamp_status_request_local.color_increment;
     m_received_config = false;
   }
-  else if(m_lamp_status_request_local.resync)
+  if(m_lamp_status_request_local.resync)
   {
     m_lamp_status_request->resync = true;
     m_lamp_status_request_local.resync = false;
+  }
+}
+
+void UDPHandler::network_loop()
+{
+  udp_rx_message message;
+
+  /* Process the messages received since the last call */
+  for(uint8_t i = 0; i < UDP_QUEUE_LENGTH && m_rx_queue != NULL && xQueueReceive(m_rx_queue, &message, 0) == pdTRUE; i++)
+  {
+    /* Reset alive check timer (Rx direction) */
+    m_last_alive_rx = millis();
+
+    /* Store IP address of the master */
+    m_master_ip = IPAddress(message.remote_ip);
+
+    process_message(message.data, message.length);
+    update_shared_memory();
   }
 
   unsigned long now = millis(); 
@@ -362,7 +376,7 @@ void UDPHandler::network_loop()
   }
 
   /* Handle loss of UDP communication. Go back to MQTT mode */
-  if( abs(now - m_last_alive_rx) > (3*ALIVE_PERIOD_UDP))
+  if( (now - m_last_alive_rx) > (3*ALIVE_PERIOD_UDP))
   {   
     Serial.println("Lost UDP connection. Switch back to normal mode");
     m_lamp_status_request->lamp_mode = 1;

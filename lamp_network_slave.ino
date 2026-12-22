@@ -30,7 +30,11 @@ MQTTHandler mqtt_handler(&lamp_state.val,&timer);
 /* UDP communication handler */
 UDPHandler udp_handler(&lamp_state.val,&timer);
 
-unsigned long m_last_iteration_reconnect = 0;
+/* WiFi connection state */
+bool m_wifi_connected = false;
+unsigned long m_last_wifi_attempt = 0;
+/* Host name used by the OTA software updates. Empty if not started */
+String m_ota_host_name;
 unsigned long m_last_iteration_debug = 0;
 
 /* Reseat reason. Only for debugging reasons. Remove long term */
@@ -41,15 +45,6 @@ void setup()
 {
   
   Serial.begin(115200);
-
-  /* Setup the WiFi connection */
-  setup_wifi();
-  delay(10);
-
-  /* Start with MQTT communication. Create object */  
-  communication_handler = &mqtt_handler;
-  communication_handler->configure();
-  communication_handler->begin();
 
   /* Get reset reason */
   //get_reset_reason();
@@ -79,11 +74,19 @@ void setup()
   lamp_state.old.effect_amount = 1;
 
   /* Init state */
-  lamp_state.val.initState.hasStarted = false;
   lamp_state.val.initState.isCompleted = false;
+  lamp_state.val.initState.start_time = millis();
 
   /* Setup finished. Show leds */
   LED_controller.setLeds(lamp_state.val.color,0,NUM_LEDS/3);
+
+  /* Start the WiFi connection. It is established in the background */
+  setup_wifi();
+
+  /* Start with MQTT communication. Create object */  
+  communication_handler = &mqtt_handler;
+  communication_handler->configure();
+  communication_handler->begin();
 
   Serial.println("Finished setup");
 }
@@ -133,37 +136,51 @@ void get_reset_reason()
   print_reset_reason(reset_reason_0);
 }
 
-/* Setup WiFi connection */
+/* Start connecting to the WiFi network. Does not wait for the connection */
 void setup_wifi()
 {
-  WiFi.begin(ssid, password); // Connect to the network. Use network_credentials.h
   Serial.print("Connecting to ");
   Serial.print(ssid);
   Serial.println(" ...");
 
-  //WiFi.mode(WIFI_STA);
-  
-  int i = 0;
-  while (WiFi.status() != WL_CONNECTED)
-  { // Wait for the Wi-Fi to connect
-    delay(1000);
-    Serial.print(++i);
-    Serial.print(' ');
-  }
-
-  Serial.println('\n');
-  Serial.println("Connection established!");
-  Serial.print("IP address:\t");
-  Serial.println(WiFi.localIP()); // Send the IP address of the ESP8266 to the computer
-  Serial.print("MAC address: ");
-  Serial.println(WiFi.macAddress());
+  WiFi.begin(ssid, password); // Connect to the network. Use network_credentials.h
+  m_last_wifi_attempt = millis();
 
   /* Get MAC address */
   lamp_state.val.MACAddress_string = WiFi.macAddress();
+  Serial.print("MAC address: ");
+  Serial.println(lamp_state.val.MACAddress_string);
+}
 
-  /* Translate the IP address to String to have a unique name for MQTT client */
-  lamp_state.val.IPAddress_string = IpAddress2String(WiFi.localIP());  
+/* Detect changes in the WiFi connection and reconnect when necessary */
+void handle_wifi()
+{
+  if(WiFi.status() == WL_CONNECTED)
+  {
+    if(!m_wifi_connected)
+    {
+      m_wifi_connected = true;
 
+      /* Translate the IP address to String to have a unique name for MQTT client */
+      lamp_state.val.IPAddress_string = IpAddress2String(WiFi.localIP());
+      Serial.print("WiFi connection established! IP address: ");
+      Serial.println(lamp_state.val.IPAddress_string);
+    }
+    m_last_wifi_attempt = millis();
+  }
+  else
+  {
+    m_wifi_connected = false;
+
+    /* The WiFi driver reconnects automatically. Start from scratch if it does not succeed */
+    if((millis() - m_last_wifi_attempt) > WIFI_RECONNECT_INTERVAL)
+    {
+      Serial.println("No WiFi connection. Trying again");
+      WiFi.disconnect();
+      WiFi.begin(ssid, password);
+      m_last_wifi_attempt = millis();
+    }
+  }
 }
 
 /* Setup the LED controller */
@@ -178,6 +195,7 @@ void setup_OTA()
 {
   /* Credentials defined in network_credentials.h */
   updater.begin(lamp_state.val.ota_url.c_str(), ota_username, ota_password);
+  m_ota_host_name = lamp_state.val.ota_url;
 }
 
 /* Update the current lamp mode */
@@ -297,81 +315,37 @@ void status_update()
   }
 }
 
-/* Handle initial communication handshake to ensurue stable MQTT communication with the broker */
+/* Wait for the initial communication handshake. The requests are sent by the MQTT communication handler */
 void initComm()
 {
-  /* Send a MQTT request */
-  if(!lamp_state.val.initState.hasStarted)
+  /* Check if answer was received. Go to normal mode, with the mode requested by the master */
+  if(lamp_state.val.initState.isCompleted)
   {
+    lamp_state.val.sysState = NORMAL;
+
     /* Give visual feedback */
-    //LED_controller.setLeds(lamp_state.val.color,0,(NUM_LEDS*2)/3);
-
-    /* Initiate handshake. TODO: check that MQTT communication is being used */
-    communication_handler->publish_initcomm();
-    
-    /* Update handshake state */
-    lamp_state.val.initState.hasStarted = true;
-    lamp_state.val.initState.elapsed_time = millis();
+    LED_controller.setAllLeds(lamp_state.val.color,0);      
   }
-
-  /* Wait asynchronously for the answer */
-  else if(lamp_state.val.initState.hasStarted)
+  /* Timeout. Switch on as a standalone lamp. The handshake continues in the background */
+  else if( (millis() - lamp_state.val.initState.start_time) > lamp_state.val.initState.timeout )
   {
-    /* Check if answer was received */
-    if(lamp_state.val.initState.isCompleted)
-    {
-      /* Update system state. Go to normal mode */
-      lamp_state.val.sysState = NORMAL;
-      
-      /* Begin OTA */
-      setup_OTA();
-
-      delay(500);
-
-      /* Finish the handshake */
-      communication_handler->finish_initcomm();
-
-      /* Begin normal communication */
-      communication_handler->begin();
-      
-      /* Give visual feedback */
-      LED_controller.setAllLeds(lamp_state.val.color,0);      
-      
-      Serial.print("Successfull communication setup. Device ID: ");
-      Serial.println(lamp_state.val.deviceID);
-
-      return;
-    }
-    /* Timeout. Show error and reset */
-    else if( (millis() - lamp_state.val.initState.elapsed_time) > lamp_state.val.initState.timeout )
-    {
-      Serial.println("Error in communication setup. Restarting ESP32");
-      
-      /* Give visual feedback */
-      lamp_state.val.color.R = R_DEFAULT;
-      lamp_state.val.color.G = 0;
-      lamp_state.val.color.B = 0;
-      LED_controller.setAllLeds(lamp_state.val.color,0);
-      delay(500);
-
-      /* Restart microcontroller */
-      ESP.restart();
-    }
-    /* Timeout. Show error and reset */
-    else if( (millis() - m_last_iteration_reconnect ) > HANDSHAKE_ATTEMPT_INTERVAL )
-    {
-      /* Initiate handshake. TODO: check that MQTT communication is being used */
-      communication_handler->publish_initcomm();
-      m_last_iteration_reconnect = millis();
-    }
+    Serial.println("No answer from the master. Working as a standalone lamp");
+    lamp_state.val.lamp_mode = 1;
+    lamp_state.val.sysState = NORMAL;
   }
 }
 
 /* Main loop */
 void loop()
 {
+  /* Keep the WiFi connection */
+  handle_wifi();
+
   /* Execute the network loop of the currently used communication handler */
   communication_handler->network_loop();
+
+  /* Do not lose the connection with the broker while UDP is being used */
+  if(communication_handler != &mqtt_handler) mqtt_handler.keep_session();
 
   switch(lamp_state.val.sysState)
   {
@@ -381,6 +355,8 @@ void loop()
       break;
       
     case NORMAL: 
+      /* Start OTA as soon as the master assigns an ID, or when the ID changes */
+      if(lamp_state.val.initState.isCompleted && lamp_state.val.ota_url != m_ota_host_name) setup_OTA();
       /* Handle OTA */
       if(communication_handler->get_comm_type() == MQTT) updater.OTA_handle();
       /* Check for requested updates */

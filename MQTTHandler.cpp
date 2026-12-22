@@ -5,7 +5,8 @@
 MQTTHandler::MQTTHandler(lamp_status* lamp_status_request,timeSync* timer):
 CommunicationHandler(lamp_status_request,MQTT,timer),
 //jsonBuffer(250),
-m_mqtt_reconnect_counter(0),
+m_last_reconnect_attempt(0),
+m_last_handshake_attempt(0),
 m_last_alive_tx(0),
 m_last_alive_rx(0)
 {
@@ -27,20 +28,20 @@ void MQTTHandler::configure()
 /* Start communication */
 void MQTTHandler::begin() 
 {
-  /* Reconnect the client */
-  if (!m_client.connected()) reconnect();
+  /* Force an immediate connection attempt (if needed) in the network loop */
+  m_last_reconnect_attempt = millis() - MQTT_RECONNECT_INTERVAL - 1;
 
-  /* Restet alive timer to avoid reboot due to communication error */
+  /* Reset alive timer to avoid detecting a communication error */
   m_last_alive_rx = millis();
 
   /* Force a alive tx timeout to send inmediately an alive message */
-  m_last_alive_tx = 0;
+  m_last_alive_tx = millis() - ALIVE_PERIOD_MQTT - 1;
 }
 
 /* Stop communication. TODO: unsubscribe? */
 void MQTTHandler::stop()
 {
-  //Nothing to do
+  //Nothing to do. The connection is kept open: see keep_session()
   Serial.println("Stopping MQTT communication handler");
   //unsubscribe_topics();
   //delay(100);
@@ -209,46 +210,73 @@ void MQTTHandler::callback(char* topic, byte* payload, unsigned int length) {
   {
     /* Check if the handshake is addressed to this node. Before ID assignation the MAC address is the unique identifier */
     const char* mac_request = root["mac"];
-    if(mac_request != NULL && strcmp(mac_request,m_lamp_status_request->MACAddress_string.c_str()) == 0)
+    if(mac_request != NULL && strcmp(mac_request,m_lamp_status_request->MACAddress_string.c_str()) == 0 && !root["id"].isNull())
     {
       /* Update shared memory */
       m_lamp_status_request->deviceID = root["id"];
+      m_lamp_status_request->hasDeviceID = true;
       String ota_url = "lamp" + String(m_lamp_status_request->deviceID + 1);
       m_lamp_status_request->ota_url = ota_url.c_str();//root["url"];
       m_lamp_status_request->lamp_mode = root["mode"];      
       m_lamp_status_request->initState.isCompleted = true;
 
+      /* The master is alive */
+      m_last_alive_rx = millis();
+
+      Serial.print("Successfull communication setup. Device ID: ");
+      Serial.println(m_lamp_status_request->deviceID);
       Serial.println(m_lamp_status_request->ota_url);
     }     
   }
 }
 
-/* Communication handling loop */
+/* Communication handling loop. Never blocks for long, so that the lamp also works without broker or master */
 void MQTTHandler::network_loop()
 {
   /* MQTT loop */
   m_client.loop();
   delay(10);
 
-  /* Reconnect in case of issue */
-  if (!m_client.connected()) reconnect();
-  
   unsigned long now = millis(); 
 
-  /* Publish alive message */
-  if( (now - m_last_alive_tx)> ALIVE_PERIOD_MQTT)
+  /* Detect the loss of the master (no alive message received in defined time).
+   * The lamp keeps working in the current mode. Start a new handshake, in case the master was restarted */
+  if( m_lamp_status_request->initState.isCompleted && ((now - m_last_alive_rx) > (3*ALIVE_PERIOD_MQTT)) )
+  {   
+    Serial.println("Lost communication with the master. Starting a new handshake");
+    m_lamp_status_request->initState.isCompleted = false;
+  }
+
+  /* Reconnect in case of issue */
+  if (!m_client.connected())
+  {
+    if( (now - m_last_reconnect_attempt) <= MQTT_RECONNECT_INTERVAL ) return;
+    reconnect();
+    m_last_reconnect_attempt = millis();
+    if (!m_client.connected()) return;
+  }
+
+  /* Request an ID to the master */
+  if( !m_lamp_status_request->initState.isCompleted && ((now - m_last_handshake_attempt) > HANDSHAKE_ATTEMPT_INTERVAL) )
+  {
+    publish_initcomm();
+    m_last_handshake_attempt = now;
+  }
+
+  /* Publish alive message. Without an ID, this lamp would be mistaken for another one */
+  if( m_lamp_status_request->hasDeviceID && ((now - m_last_alive_tx) > ALIVE_PERIOD_MQTT) )
   { 
     Serial.println("Publishing alive TX (MQTT)");
     m_client.publish("lamp_network/alive_tx", String(m_lamp_status_request->deviceID).c_str());
     m_last_alive_tx = now;
   }
+}
 
-  /* Reset controlelr if communication is lost (no alive message received in defined time) */
-  if( (now - m_last_alive_rx)> (3*ALIVE_PERIOD_MQTT))
-  {   
-    Serial.println("Lost MQTT connection. Reboot");
-    ESP.restart();
-  }
+/* Keep the connection with the broker open while another communication handler is being used.
+ * A lost connection is not recovered here, since connecting would interrupt the music effects */
+void MQTTHandler::keep_session()
+{
+  if (m_client.connected()) m_client.loop();
 }
 
 /* Subscribe to all the topics from the topic list */
@@ -283,54 +311,43 @@ void MQTTHandler::unsubscribe_topics()
 }
 
 
-/* Reconnect to the MQTT broker */
+/* Check if the broker accepts connections. The MQTT client itself does not support short timeouts */
+bool MQTTHandler::is_broker_reachable()
+{
+  WiFiClient probe;
+  bool reachable = probe.connect(mqtt_server, 1883, MQTT_CONNECT_TIMEOUT);
+  probe.stop();
+  return reachable;
+}
+
+/* Try once to reconnect to the MQTT broker */
 void MQTTHandler::reconnect()
 {
+  /* The WiFi connection is handled in the main loop */
+  if (WiFi.status() != WL_CONNECTED) return;
 
-  Serial.print("checking wifi...");
-  while (WiFi.status() != WL_CONNECTED) {
-    
-    Serial.print(".");
-    
-    delay(1000);
-    
-    m_mqtt_reconnect_counter++;
+  Serial.print("Attempting MQTT connection...");
 
-    /* Restart the microcontroller after 10 failed attempts to connect */
-    if(++m_mqtt_reconnect_counter > 10)  ESP.restart();
+  if (!is_broker_reachable())
+  {
+    Serial.println("broker not reachable");
+    return;
   }
-  Serial.println("");
-  
-  // Loop until we're reconnected
-  //if (!m_client.connected())
-  //{
-    Serial.print("Attempting MQTT connection...");
-    // Attempt to connect
-    if (m_client.connect(m_lamp_status_request->IPAddress_string.c_str())) //Unique name for each instance of a slave
-    {
-      Serial.println("connected");
 
-      delay(1000);
+  // Attempt to connect
+  if (m_client.connect(m_lamp_status_request->IPAddress_string.c_str())) //Unique name for each instance of a slave
+  {
+    Serial.println("connected");
 
-      m_client.publish("lamp_network/connected",m_lamp_status_request->IPAddress_string.c_str()); //This is always published
-      //Resubscribe
-      subscribe_topics();
-      m_mqtt_reconnect_counter = 0;
-    }
-    else
-    {
-      Serial.print("failed, rc=");
-      Serial.print(m_client.state());
-      Serial.println(" try again in 5 seconds");
-      // Wait 0.5 seconds before retrying
-      delay(1000);
-
-      /* Restart the microcontroller after 10 failed attempts to connect */
-      if(++m_mqtt_reconnect_counter > 10)  ESP.restart();
-    }
-
-    m_client.publish("lamp_network/connected","Second time!!!"); //This is always published
-  //}  
+    m_client.publish("lamp_network/connected",m_lamp_status_request->IPAddress_string.c_str()); //This is always published
+    //Resubscribe
+    subscribe_topics();
+  }
+  else
+  {
+    Serial.print("failed, rc=");
+    Serial.println(m_client.state());
+  }
 }
 
 /* Publish initial communication handshake */
@@ -353,11 +370,6 @@ void MQTTHandler::publish_initcomm()
 
   Serial.print("Publish result: ");
   Serial.println(pubSuccess);
-}
-
-/* Finish communication handshake */
-void MQTTHandler::finish_initcomm()
-{  
 }
 
 /*********************************************************************************************************

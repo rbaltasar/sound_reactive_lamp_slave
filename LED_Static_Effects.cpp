@@ -10,6 +10,7 @@ m_timer(timer)
   start_sequence = true;
   m_last_iteration = 0;
   m_ball_count = 0;
+  m_fade_active = false;
 }
 
 LEDStaticEffects::~LEDStaticEffects()
@@ -20,6 +21,7 @@ LEDStaticEffects::~LEDStaticEffects()
 void LEDStaticEffects::end_effect()
 {
   start_sequence = true;
+  m_fade_active = false;
   deallocate_bouncing_mem();
 }
 
@@ -435,20 +437,23 @@ void LEDStaticEffects::TwinkleRandom(int Count, int SpeedDelay, bool OnlyOne)
 void LEDStaticEffects::Sparkle(byte red, byte green, byte blue, int SpeedDelay)
 {
   unsigned long now = m_timer->getTime();
-  int Pixel = random(NUM_LEDS);
-  int order;
+  int Pixel,order;
   if(start_sequence)
   {
+    Pixel = 0;
     order = 0;
     start_sequence = false;
+    fillAll(0,0,0);
   }
   else
   {
     order = m_effect_state[0];
+    Pixel = m_effect_state[1];
   }
 
   if(order == 0)
   {
+    Pixel = random(NUM_LEDS);
     setPixel(Pixel,red,green,blue);
     showStrip();
 
@@ -457,6 +462,7 @@ void LEDStaticEffects::Sparkle(byte red, byte green, byte blue, int SpeedDelay)
   }
   else if ( ((now - m_last_iteration) > SpeedDelay) && (order == 1) )
   {
+    // turn the same pixel off again
     setPixel(Pixel,0,0,0);
 
     m_last_iteration = now;
@@ -464,31 +470,35 @@ void LEDStaticEffects::Sparkle(byte red, byte green, byte blue, int SpeedDelay)
   }
   
   m_effect_state[0] = order;  
+  m_effect_state[1] = Pixel;
 }
 
 void LEDStaticEffects::SnowSparkle(byte red, byte green, byte blue, int SparkleDelay, int SpeedDelay)
 {
 
   unsigned long now = m_timer->getTime();
-  int order;
-  int Pixel = random(NUM_LEDS);
+  int Pixel,order;
   
   if(start_sequence)
   {
+    Pixel = 0;
     order = 0;
     start_sequence = false;
   }
   else
   {
     order = m_effect_state[0];
+    Pixel = m_effect_state[1];
   }
 
   if (order == 0)
   {
-    setAll(red,green,blue);
+    Pixel = random(NUM_LEDS);
+    fillAll(red,green,blue);
     setPixel(Pixel,0xff,0xff,0xff);
     showStrip();
 
+    m_last_iteration = now;
     order = 1;
   }
   else if ( ((now - m_last_iteration) > SparkleDelay) && (order == 1) )
@@ -504,6 +514,7 @@ void LEDStaticEffects::SnowSparkle(byte red, byte green, byte blue, int SparkleD
   }
 
   m_effect_state[0] = order;
+  m_effect_state[1] = Pixel;
 }
 
 void LEDStaticEffects::RunningLights(byte red, byte green, byte blue, int WaveDelay)
@@ -567,9 +578,9 @@ void LEDStaticEffects::colorWipe(byte red, byte green, byte blue, int SpeedDelay
 
     if(i < NUM_LEDS)
     {
-      i++;
       setPixel(i, red, green, blue);
       showStrip();
+      i++;
     }
     else
     {
@@ -648,116 +659,75 @@ void LEDStaticEffects::theaterChase(byte red, byte green, byte blue, int SpeedDe
 {
 
   unsigned long now = m_timer->getTime();
-  int q,order;
+  int q;
+  bool first = start_sequence;
   if(start_sequence)
   {
     q = 0;
-    order = 0;
     start_sequence = false;
   }
   else
   {
     q = m_effect_state[0];
-    order = m_effect_state[1];
   }
 
-  if (q < 3)
+  if ( first || ((now - m_last_iteration) > SpeedDelay) )
   {
-    q++;
+    m_last_iteration = now;
 
-    if(order == 0)
+    fillAll(0,0,0);
+    for (int i=q; i < NUM_LEDS; i=i+3)
     {
-      m_last_iteration = now;
-      order = 1;
-
-      for (int i=0; i < NUM_LEDS; i=i+3)
-      {
-        setPixel(i+q, red, green, blue);    //turn every third pixel on
-      }
-      showStrip();
+      setPixel(i, red, green, blue);    //turn every third pixel on
     }
-    else if ( ((now - m_last_iteration) > SpeedDelay) && (order == 1) )
-    {
-      m_last_iteration = now;
-      order = 0;
+    showStrip();
 
-      for (int i=0; i < NUM_LEDS; i=i+3)
-      {
-        setPixel(i+q, 0,0,0);        //turn every third pixel off
-      }
-    }
-  }
-  else
-  {
-    q = 0;
+    q = (q + 1) % 3;
   }
 
   m_effect_state[0] = q;
-  m_effect_state[1] = order;
 }
 
 void LEDStaticEffects::theaterChaseRainbow(int SpeedDelay)
 {
   byte *c;
   unsigned long now = m_timer->getTime();
-  int j,q,order;
+  int j,q;
+  bool first = start_sequence;
   if(start_sequence)
   {
     j = 0;
     q = 0;
-    order = 0;
     start_sequence = false;
   }
   else
   {
     j = m_effect_state[0];
     q = m_effect_state[1];
-    order = m_effect_state[2];
   }
 
-  if(j < 255)
+  if ( first || ((now - m_last_iteration) > SpeedDelay) )
   {
-    j++;
+    m_last_iteration = now;
 
-    if (q < 3)
+    fillAll(0,0,0);
+    for (int i=0; i+q < NUM_LEDS; i=i+3)
     {
-      q++;
-
-      if(order == 0)
-      {
-        m_last_iteration = now;
-        order = 1;
-
-        for (int i=0; i < NUM_LEDS; i=i+3) {
-          c = Wheel( (i+j) % 255);
-          setPixel(i+q, *c, *(c+1), *(c+2));    //turn every third pixel on
-        }
-        showStrip();
-      }
-      else if ( ((now - m_last_iteration) > SpeedDelay) && (order == 1) )
-      {
-        m_last_iteration = now;
-        order = 0;
-
-        for (int i=0; i < NUM_LEDS; i=i+3)
-        {
-          setPixel(i+q, 0,0,0);        //turn every third pixel off
-        }
-      }
+      c = Wheel( (i+j) % 255);
+      setPixel(i+q, *c, *(c+1), *(c+2));    //turn every third pixel on
     }
-    else
+    showStrip();
+
+    // shift the colors after each complete chase cycle
+    if(++q == 3)
     {
       q = 0;
+      j = (j + 1) % 255;
     }
-  }
-  else
-  {
-    j = 0;
   }
 
   m_effect_state[0] = j;
   m_effect_state[1] = q;
-  m_effect_state[2] = order;
 }
 
 bouncing_mem_struct* LEDStaticEffects::allocate_bouncing_mem(int BallCount)
@@ -894,6 +864,9 @@ void LEDStaticEffects::BouncingColoredBalls(int BallCount, byte colors[][3], boo
     bouncing_mem->Position[i] = round( bouncing_mem->Height[i] * (NUM_LEDS - 1) / StartHeight);
   }
 
+  // Draw only complete frames: do not show the background without the balls
+  fillAll(background,background,background);
+
   ballsStillBouncing = 0; // assume no balls bouncing
   for (int i = 0 ; i < BallCount ; i++) {
     setPixel(bouncing_mem->Position[i],colors[i][0],colors[i][1],colors[i][2]);
@@ -903,7 +876,6 @@ void LEDStaticEffects::BouncingColoredBalls(int BallCount, byte colors[][3], boo
   }
 
   showStrip();
-  setAll(background,background,background);
 
   m_effect_state[0] = ballsStillBouncing;
 }
@@ -912,77 +884,41 @@ void LEDStaticEffects::meteorRain(byte red, byte green, byte blue, byte meteorSi
 {
 
   unsigned long now = m_timer->getTime();
-  int i;
+  int i; // number of steps done in the current run
   if(start_sequence)
   {
-    if(dir) i = 0;
-    else i = NUM_LEDS;
+    i = 0;
     start_sequence = false;
+    fillAll(0,0,0);
   }
   else
   {
     i = m_effect_state[0];
   }
 
-  if(dir)
+  if ( ((now - m_last_iteration) > SpeedDelay) )
   {
-    if ( ((now - m_last_iteration) > SpeedDelay) )
-    {
-      m_last_iteration = now;
+    m_last_iteration = now;
 
-      if( i < NUM_LEDS + NUM_LEDS/3 )
-      {
-        i++;
-        // fade brightness all LEDs one step
-        for(int j=0; j<NUM_LEDS; j++) {
-          if( (!meteorRandomDecay) || (random(10)>5) ) {
-            fadeToBlack(j, meteorTrailDecay );
-          }
-        }
-
-        // draw meteor
-        for(int j = 0; j < meteorSize; j++) {
-          if( ( i-j <NUM_LEDS) && (i-j>=0) ) {
-            setPixel(i-j, red, green, blue);
-          }
-        }
-        showStrip();
+    // fade brightness all LEDs one step
+    for(int j=0; j<NUM_LEDS; j++) {
+      if( (!meteorRandomDecay) || (random(10)>5) ) {
+        fadeToBlack(j, meteorTrailDecay );
       }
     }
-    else
-    {
-      i = 0;
-    }
-  }
-  else
-  {
-    if ( ((now - m_last_iteration) > SpeedDelay) )
-    {
-      m_last_iteration = now;
 
-      if( i > -NUM_LEDS/3 )
-      {
-        i--;
-        // fade brightness all LEDs one step
-        for(int j=0; j<NUM_LEDS; j++) {
-          if( (!meteorRandomDecay) || (random(10)>5) ) {
-            fadeToBlack(j, meteorTrailDecay );
-          }
-        }
-
-        // draw meteor
-        for(int j = 0; j < meteorSize; j++) {
-          if( ( i-j <NUM_LEDS) && (i-j>=0) ) {
-            setPixel(i-j, red, green, blue);
-          }
-        }
-        showStrip();
+    // draw meteor
+    int position = dir ? i : NUM_LEDS - 1 - i;
+    for(int j = 0; j < meteorSize; j++) {
+      int pixel = dir ? position - j : position + j;
+      if( (pixel < NUM_LEDS) && (pixel >= 0) ) {
+        setPixel(pixel, red, green, blue);
       }
     }
-    else
-    {
-      i = NUM_LEDS;
-    }
+    showStrip();
+
+    // let the meteor leave the strip before starting again
+    if( ++i >= NUM_LEDS + NUM_LEDS/3 + meteorSize ) i = 0;
   }
   m_effect_state[0] = i;
 }
@@ -1010,6 +946,19 @@ void LEDStaticEffects::fadeToBlack(int ledNo, byte fadeValue) {
    // FastLED
    leds[ledNo].fadeToBlackBy( fadeValue );
  #endif
+}
+
+// Fade the whole strip one step
+void LEDStaticEffects::fadeAllToBlack(byte fadeValue, int SpeedDelay)
+{
+  unsigned long now = m_timer->getTime();
+
+  if ( ((now - m_last_iteration) > SpeedDelay) )
+  {
+    m_last_iteration = now;
+    for(int i = 0; i < NUM_LEDS; i++) fadeToBlack(i, fadeValue);
+    showStrip();
+  }
 }
 
 // Apply LED color changes
@@ -1051,101 +1000,56 @@ void LEDStaticEffects::setPixel(int Pixel, byte red, byte green, byte blue)
 // Set all LEDs to a given color and apply it (visible)
 void LEDStaticEffects::setAll(byte red, byte green, byte blue)
 {
+  fillAll(red, green, blue);
+  showStrip();
+}
 
+// Set all LEDs to a given color (not yet visible)
+void LEDStaticEffects::fillAll(byte red, byte green, byte blue)
+{
   for(int i = 0; i < NUM_LEDS; i++ )
   {
     setPixel(i, red, green, blue);
   }
-  showStrip();
 }
 
-/* This function works on the assumption that all the leds have the same color */
-void LEDStaticEffects::fade_to_color(RGBcolor target_color, uint8_t delay_ms)
+/* Start a smooth change to the target color. The change is done by feed_fade_to_color()
+ * This function works on the assumption that all the leds have the same color */
+void LEDStaticEffects::start_fade_to_color(RGBcolor target_color, uint8_t delay_ms)
 {
-  bool exit_condition = false;
-  uint8_t exit_counter, red, green, blue;
-  uint8_t red_increment, green_increment, blue_increment;
-  uint16_t red_current, green_current, blue_current;
-  
-  red = target_color.R;
-  green = target_color.G;
-  blue = target_color.B;
+  m_fade_target = target_color;
+  m_fade_delay = delay_ms;
 
-  /* Compute directions */
-  bool dir_r = red > leds[0].r ? true : false;
-  bool dir_g = green > leds[0].g ? true : false;
-  bool dir_b = blue > leds[0].b ? true : false;
+  /* Compute increments: around 20 steps, at least one unit each */
+  m_fade_increment.R = max(abs(target_color.R - leds[0].r) / 20, 1);
+  m_fade_increment.G = max(abs(target_color.G - leds[0].g) / 20, 1);
+  m_fade_increment.B = max(abs(target_color.B - leds[0].b) / 20, 1);
 
-  /* Compute increments */
-  red_increment = abs(red - leds[0].r) / 20;
-  green_increment = abs(green - leds[0].g) / 20;
-  blue_increment = abs(blue - leds[0].b) / 20;
+  m_fade_active = true;
+}
 
-  red_increment = red_increment == 0 ? 1 : red_increment;
-  green_increment = green_increment == 0 ? 1 : green_increment;
-  blue_increment = blue_increment == 0 ? 1 : blue_increment;
+/* Move a color channel one step towards the target */
+uint8_t LEDStaticEffects::fade_channel(uint8_t current, uint8_t target, uint8_t increment)
+{
+  if(abs(target - current) <= increment) return target;
+  return target > current ? current + increment : current - increment;
+}
 
-  while(!exit_condition)
-  {
-    red_current = leds[0].r;
-    green_current = leds[0].g;
-    blue_current = leds[0].b;
+/* Do the next step of the change to the target color, if it is already time for it */
+void LEDStaticEffects::feed_fade_to_color()
+{
+  unsigned long now = m_timer->getTime();
 
-    exit_counter = 0;
+  if( !m_fade_active || ((now - m_last_iteration) <= m_fade_delay) ) return;
+  m_last_iteration = now;
 
-    if(dir_r)
-    { 
-      if(red_current < red) red_current+= red_increment;
-      else exit_counter++;
-    }
-    else
-    {
-      if(red_current > red)
-      {
-        if(red_increment > red_current) red_current = 0;
-        else red_current-= red_increment;
-      }
-        
-      else exit_counter++;
-    }
-    if(dir_g)
-    { 
-      if(green_current < green) green_current+= green_increment;
-      else exit_counter++;
-    }
-    else
-    {
-      if(green_current > green) 
-      {
-        if(green_increment > green_current) green_current = 0;
-        else green_current-= green_increment;
-      }
-      else exit_counter++;
-    }
-    if(dir_b)
-    { 
-      if(blue_current < blue) blue_current+= blue_increment;
-      else exit_counter++;
-    }
-    else
-    {
-      if(blue_current > blue)
-      {
-        if(blue_increment > blue_current) blue_current = 0;
-        else blue_current-= blue_increment;
-      }
-      else exit_counter++;
-    }
+  uint8_t red = fade_channel(leds[0].r, m_fade_target.R, m_fade_increment.R);
+  uint8_t green = fade_channel(leds[0].g, m_fade_target.G, m_fade_increment.G);
+  uint8_t blue = fade_channel(leds[0].b, m_fade_target.B, m_fade_increment.B);
 
-    if(red_current > 255) red_current = 255;
-    if(green_current > 255) green_current = 255;
-    if(blue_current > 255) blue_current = 255;
-      
-    setAll((uint8_t)red_current,(uint8_t)green_current,(uint8_t)blue_current);
-    delay(delay_ms);
+  setAll(red, green, blue);
 
-    if(exit_counter == 3) exit_condition = true;
-  }
+  if(red == m_fade_target.R && green == m_fade_target.G && blue == m_fade_target.B) m_fade_active = false;
 }
 
 /*********************************************************************************************************

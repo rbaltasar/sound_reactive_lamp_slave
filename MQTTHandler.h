@@ -26,7 +26,8 @@ private:
   WiFiClient espClient;
   PubSubClient m_client;
 
-  uint8_t m_mqtt_reconnect_counter;
+  unsigned long m_last_reconnect_attempt;
+  unsigned long m_last_handshake_attempt;
   unsigned long m_last_alive_tx;
   unsigned long m_last_alive_rx; 
 
@@ -48,6 +49,9 @@ private:
 
   void subscribe_topics();
   void unsubscribe_topics();
+  bool is_broker_reachable();
+  void reconnect();
+  void publish_initcomm();
   void callback(char* topic, byte* payload, unsigned int length);
 
 public: 
@@ -57,13 +61,8 @@ public:
   void begin();
   void stop();
   void configure();
-  void reconnect();
   void network_loop();
-  void publish_initcomm();
-  void finish_initcomm();
-  
-
- 
+  void keep_session();
 };
 
 #endif

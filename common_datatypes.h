@@ -74,10 +74,9 @@ enum UDP_Message_Id
 /* Initial communication handshake */
 struct init_struct
 {
-  bool hasStarted; //The handshake has started
   bool isCompleted; //The handshake is completed
   const unsigned long timeout = INIT_COMM_TIMEOUT; //Handshake timeout
-  unsigned long elapsed_time; //Handshake timer
+  unsigned long start_time; //Time when the system was started
 };
 
 /* Color info encapsulation */
@@ -94,7 +93,8 @@ struct lamp_status
   uint8_t lamp_mode; //Current lamp mode
   uint8_t amplitude; //Effect amplitude
   uint8_t brightness; //Effect brightness
-  uint8_t deviceID; //Lamp ID
+  uint8_t deviceID; //Lamp ID. Only valid if hasDeviceID is set
+  bool hasDeviceID = false; //The master has assigned an ID to this lamp
   uint8_t effect_direction = 0;
   uint8_t effect_type = 0;
   uint8_t color_increment = 0;

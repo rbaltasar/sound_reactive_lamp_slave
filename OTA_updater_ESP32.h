@@ -7,10 +7,15 @@
  #include <WProgram.h>
 #endif
 
+#include "config.h"
 # include <WiFiClient.h>
 # include <WebServer.h>
 # include <ESPmDNS.h>
 # include <Update.h>
+
+/* Convert the value of a macro into a string */
+#define OTA_STRINGIFY_VALUE(x) #x
+#define OTA_STRINGIFY(x) OTA_STRINGIFY_VALUE(x)
 
 class OTAUpdater_ESP32
 {
@@ -22,6 +27,8 @@ private:
   /* Credentials needed to access the update pages */
   const char* m_username;
   const char* m_password;
+  /* The web server is running */
+  bool m_started;
   /* State of the current firmware upload */
   bool m_upload_authorized;
   bool m_upload_successful;
@@ -35,6 +42,7 @@ private:
    * The X-OTA-Update header prevents other web sites from triggering an update through the browser of an authenticated user
    */
   const char* serverIndex = 
+  "<p>This lamp runs a firmware for " OTA_STRINGIFY(NUM_LEDS) " LEDs</p>"
   "<form id='upload_form'>"
      "<input type='file' name='update' required>"
      "<input type='submit' value='Update'>"

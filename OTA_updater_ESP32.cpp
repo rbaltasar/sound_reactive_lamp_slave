@@ -4,6 +4,7 @@ OTAUpdater_ESP32::OTAUpdater_ESP32():
 server(80),
 m_username(NULL),
 m_password(NULL),
+m_started(false),
 m_upload_authorized(false),
 m_upload_successful(false)
 {
@@ -22,6 +23,7 @@ bool OTAUpdater_ESP32::is_update_request_authorized()
   return is_authorized() && server.hasHeader("X-OTA-Update");
 }
 
+/* Start the update server. Can be called again to change the host name */
 void OTAUpdater_ESP32::begin(const char* host_name, const char* username, const char* password)
 {
   /* Never offer software updates without a password */
@@ -35,13 +37,15 @@ void OTAUpdater_ESP32::begin(const char* host_name, const char* username, const 
   m_password = password;
 
   /*use mdns for host name resolution*/
+  if (m_started) MDNS.end();
   if (!MDNS.begin(host_name)) {
-    Serial.println("Error setting up MDNS responder!");
-    while (1) {
-      delay(1000);
-    }
+    Serial.println("Error setting up MDNS responder! OTA only available through the IP address");
   }
-  Serial.println("mDNS responder started");
+  else Serial.printf("OTA updates: http://%s.local\n", host_name);
+
+  /* The web server does not depend on the host name */
+  if (m_started) return;
+  m_started = true;
 
   /* Headers needed to authorize an update (the authorization header is always collected) */
   const char* header_keys[] = {"X-OTA-Update"};
@@ -78,8 +82,6 @@ void OTAUpdater_ESP32::begin(const char* host_name, const char* username, const 
     handle_upload();
   });
   server.begin();
-
-  Serial.printf("Ready! Open http://%s.local in your browser\n", host_name);
 }
 
 /* Write the received firmware file into the flash memory. Called for each received chunk */
@@ -123,7 +125,7 @@ void OTAUpdater_ESP32::handle_upload()
 
 void OTAUpdater_ESP32::OTA_handle()
 {
-  server.handleClient();
+  if (m_started) server.handleClient();
 }
 
 
