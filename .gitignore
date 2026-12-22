@@ -1,2 +1,4 @@
 network_credentials*
 !network_credentials.example.h
+.pio/
+test/UDPMasterSimulator

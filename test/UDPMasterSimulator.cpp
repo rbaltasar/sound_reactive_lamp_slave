@@ -5,6 +5,11 @@
 
 using namespace boost::program_options;
 
+/* Message identifiers. Must match UDP_Message_Id in common_datatypes.h */
+const uint8_t MSG_MODE_SELECT = 0;
+const uint8_t MSG_SYNC_REQ = 1;
+const uint8_t MSG_PAYLOAD_SINGLE = 4;
+
 struct sync_request {
   uint8_t msgID;
   uint8_t msgContent;
@@ -43,7 +48,7 @@ void stop_multicast()
 
   /* Ending streaming mode */
   mode_request mode_select_message;
-  mode_select_message.msgID = 0x00;
+  mode_select_message.msgID = MSG_MODE_SELECT;
   mode_select_message.mode_select = 1;
   for(uint8_t k = 0; k < 5; k++)
   {
@@ -74,7 +79,7 @@ void run_test_multicast()
 
   /* Synchronization */
   sync_request sync;
-  sync.msgID = 0x01;
+  sync.msgID = MSG_SYNC_REQ;
   sync.msgContent = 0;
 
   client_list[0]->send((char*)&sync, sizeof(sync));
@@ -82,8 +87,8 @@ void run_test_multicast()
 
   /* Payload */
   color_request msg;
-  msg.msgID = 0x02;
-  msg.amplitude = 1;
+  msg.msgID = MSG_PAYLOAD_SINGLE;
+  msg.amplitude = 100; //Relative amplitude [0-100]
   uint32_t num_iterations = 100;
 
   std::cout << "Starting streaming with " << num_iterations << " iterations" << std::endl;
@@ -149,7 +154,7 @@ void run_test_multicast()
 
   /* Ending streaming mode */
   mode_request mode_select_message;
-  mode_select_message.msgID = 0x00;
+  mode_select_message.msgID = MSG_MODE_SELECT;
   mode_select_message.mode_select = 1;
   for(uint8_t k = 0; k < 5; k++)
   {
@@ -192,7 +197,9 @@ void run_test()
   std::cout << "Created Server" << std::endl;
 
   color_request msg;
-  msg.msgID = 0x01;
+  msg.msgID = MSG_PAYLOAD_SINGLE;
+  msg.mask = 0xFF; //All lamps
+  msg.amplitude = 100; //Relative amplitude [0-100]
 
   uint32_t num_iterations = 100;
 
@@ -265,15 +272,14 @@ void run_test()
   std::cout << "Finishing streaming" << std::endl;
 
   /* Ending streaming mode */
-  msg.msgID = 0x03;
-  client_list[0]->send((char*)&msg, sizeof(msg));
-  std::this_thread::sleep_for(std::chrono::milliseconds(12));
-
-  client_list[1]->send((char*)&msg, sizeof(msg));
-  std::this_thread::sleep_for(std::chrono::milliseconds(12));
-
-  client_list[2]->send((char*)&msg, sizeof(msg));
-
+  mode_request mode_select_message;
+  mode_select_message.msgID = MSG_MODE_SELECT;
+  mode_select_message.mode_select = 1;
+  for(udp_client* client : client_list)
+  {
+    client->send((char*)&mode_select_message, sizeof(mode_select_message));
+    std::this_thread::sleep_for(std::chrono::milliseconds(12));
+  }
 
   delete client_0;
   delete client_1;
