@@ -334,7 +334,9 @@ If a lamp is still lost after that, only the USB cable helps, and that is a job 
 
 On one lamp with 38 LEDs, on 2026-12-22, with a test broker: commands and states over MQTT, reconnection to the broker,
 eleven good releases over WiFi (27 to 29 s each, ten of them in a row), rejected uploads, the return to the previous firmware with a wrong WiFi and with a firmware
-that freezes (about 3 min 20 s, reported correctly by `tools/ota`; `rolled_back` is false again after the next good release), and changing the settings and the name over HTTP.
+that freezes (about 3 min 20 s, reported correctly by `tools/ota`; `rolled_back` is false again after the next good release), changing the settings and the name
+over HTTP, and the colours: red, green and blue are right, and the owner chose the default warm one (255, 147, 41) by eye.
+At a very low brightness the colours are less exact, since each channel has only a few steps.
 
 Not yet: the live broker and Home Assistant, several lamps, changing the credentials over WiFi, the effects, and
 `lamp_legacy` on a lamp. The settings script above was only run against a simulated lamp.

@@ -16,8 +16,8 @@
 #define COLOR_MODE RGB //GRB
 
 #define R_DEFAULT 255
-#define G_DEFAULT 218
-#define B_DEFAULT 107
+#define G_DEFAULT 147
+#define B_DEFAULT 41
 /* Brightness when the lamp gets power [1-255] */
 #if !defined POWER_UP_BRIGHTNESS
 #define POWER_UP_BRIGHTNESS 255

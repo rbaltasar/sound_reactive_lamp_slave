@@ -34,7 +34,7 @@ second light.
 Command. Every field is optional, and a missing one keeps its value:
 
 ```json
-{"state": "ON", "brightness": 128, "color": {"r": 255, "g": 218, "b": 107}, "transition": 2}
+{"state": "ON", "brightness": 128, "color": {"r": 255, "g": 147, "b": 41}, "transition": 2}
 ```
 
 - `state`: `ON` or `OFF`. `brightness` and colors: 0 to 255. Brightness 0 switches the lamp off.
@@ -45,7 +45,7 @@ Command. Every field is optional, and a missing one keeps its value:
 State:
 
 ```json
-{"state": "ON", "brightness": 128, "color_mode": "rgb", "color": {"r": 255, "g": 218, "b": 107}}
+{"state": "ON", "brightness": 128, "color_mode": "rgb", "color": {"r": 255, "g": 147, "b": 41}}
 ```
 
 ## Behaviour to know in automations

@@ -19,8 +19,8 @@ void test_power_up_light()
 {
   TEST_ASSERT_TRUE(light.on);
   TEST_ASSERT_EQUAL(255, light.r);
-  TEST_ASSERT_EQUAL(218, light.g);
-  TEST_ASSERT_EQUAL(107, light.b);
+  TEST_ASSERT_EQUAL(147, light.g);
+  TEST_ASSERT_EQUAL(41, light.b);
   TEST_ASSERT_EQUAL(255, light.brightness);
 }
 

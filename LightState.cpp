@@ -3,7 +3,7 @@
 
 /* The eye is more sensitive to changes of dim light. This curve makes all the steps look similar */
 static const float BRIGHTNESS_GAMMA = 2.2;
-/* With less than this, the weakest channel of the warm color disappears and the color changes */
+/* With less than this, red and green are rounded to the same value and the warm color is lost */
 static const uint8_t MIN_OUTPUT = 3;
 
 uint8_t brightness_to_output(uint8_t brightness)
