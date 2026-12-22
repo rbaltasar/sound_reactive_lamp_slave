@@ -15,6 +15,11 @@
 
 class LEDController;
 
+/* Maximum number of balls in the bouncing balls effect (one color defined for each) */
+#define MAX_BOUNCING_BALLS 10
+/* Minimum fading of the trail in the meteor rain effect. With lower values the trail fills the whole strip */
+#define MIN_METEOR_TRAIL_DECAY 64
+
 struct bouncing_mem_struct
 {
   float* ImpactVelocity = NULL;
@@ -35,6 +40,14 @@ private:
   CRGB* leds;
   timeSync* m_timer;
   bouncing_mem_struct m_bouncing_mem;
+  /* State of the fade to a target color */
+  RGBcolor m_fade_target, m_fade_increment;
+  uint8_t m_fade_delay;
+  bool m_fade_active;
+
+  uint8_t fade_channel(uint8_t current, uint8_t target, uint8_t increment);
+
+  int m_ball_count; //Number of balls the bouncing memory was allocated for
 
   int m_effect_state[3];
   bool start_sequence;
@@ -46,6 +59,8 @@ private:
   void setPixel(int Pixel, byte red, byte green, byte blue);
   // Set all LEDs to a given color and apply it (visible)
   void setAll(byte red, byte green, byte blue);
+  // Set all LEDs to a given color (not yet visible)
+  void fillAll(byte red, byte green, byte blue);
   void setPixelHeatColor (int Pixel, byte temperature);
 
   byte * Wheel(byte WheelPos);
@@ -62,7 +77,8 @@ public:
   void end_effect();
   void resync();
 
-  void fade_to_color(RGBcolor target_color, uint8_t delay_ms);
+  void start_fade_to_color(RGBcolor target_color, uint8_t delay_ms);
+  void feed_fade_to_color();
 
   void RGBLoop();
   void FadeInOut(byte red, byte green, byte blue);
@@ -82,6 +98,7 @@ public:
   void BouncingColoredBalls(int BallCount, byte colors[][3], bool continuous, const uint8_t background);
   void meteorRain(byte red, byte green, byte blue, byte meteorSize, byte meteorTrailDecay, bool meteorRandomDecay, int SpeedDelay, bool dir = true);
   void fadeToBlack(int ledNo, byte fadeValue);
+  void fadeAllToBlack(byte fadeValue, int SpeedDelay);
 
 };
 

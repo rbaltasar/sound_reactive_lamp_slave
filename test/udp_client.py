@@ -1,27 +1,35 @@
+"""Send a raw UDP message to the lamps.
+
+Usage: python3 udp_client.py MESSAGE NUM_LOOPS [TARGET_IP]
+
+MESSAGE contains the bytes in hexadecimal format (see the UDP protocol in README.md).
+Example, set all the lamps to red with an amplitude of 50%:
+
+    python3 udp_client.py "04 ff ff 00 00 32" 100
+"""
 import socket
 import sys
 from time import sleep
 
+UDP_IP = "239.1.2.3"  # Multicast group of the lamps
+UDP_PORT = 7001
 
-if __name__== "__main__":
 
-    UDP_IP = "192.168.2.120"
-    UDP_IP_OTHERS = "192.168.2.120"
-    UDP_PORT = 7001
-    MESSAGE = sys.argv[1]
+if __name__ == "__main__":
+
+    if len(sys.argv) < 3:
+        sys.exit(__doc__)
+
+    message = bytes.fromhex(sys.argv[1])
     num_loops = int(sys.argv[2])
+    target_ip = sys.argv[3] if len(sys.argv) > 3 else UDP_IP
 
-    print "UDP target IP:", UDP_IP
-    print "UDP target port:", UDP_PORT
-    print "message:", MESSAGE
+    print("UDP target IP:", target_ip)
+    print("UDP target port:", UDP_PORT)
+    print("message:", message.hex(" "))
 
-    sock = socket.socket(socket.AF_INET, # Internet
-                 socket.SOCK_DGRAM) # UDP
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
-    for i in range(0,num_loops):
-        sock.sendto(MESSAGE, (UDP_IP, UDP_PORT))
-        #sleep(0.01)
-        #for j in range(0,4):
-        #    sleep(0.002)
-        #    sock.sendto(MESSAGE, (UDP_IP_OTHERS, UDP_PORT))
+    for i in range(num_loops):
+        sock.sendto(message, (target_ip, UDP_PORT))
         sleep(0.01)

@@ -34,11 +34,12 @@ class CommunicationHandler
     virtual void stop() = 0;
     virtual void configure() = 0;
     virtual void network_loop() = 0;   
-    virtual void publish_initcomm() {};
-    virtual void finish_initcomm() {};
 
     bool is_targeted_device(uint8_t req_id_mask, uint8_t deviceID)
     {
+      /* No message can be addressed to this lamp until the master assigns an ID */
+      if(!m_lamp_status_request->hasDeviceID || deviceID > 7) return false;
+
       uint8_t device_mask = 1 << deviceID;
 
       if ( (device_mask & req_id_mask) != 0u ) return true;

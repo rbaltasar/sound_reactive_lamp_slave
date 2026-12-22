@@ -53,8 +53,12 @@ void LEDController::setLeds(RGBcolor color, unsigned long delay_ms, uint8_t num_
   for(uint8_t i = 0; i < num_leds; i++ )
   {
     m_leds[i] = CRGB(color.R, color.G, color.B);
-    FastLED.show();
-    delay(delay_ms); 
+    /* Updating the strip takes some ms. Do it for each led only if a delay is requested */
+    if(delay_ms > 0)
+    {
+      FastLED.show();
+      delay(delay_ms); 
+    }
   }
   /* Eras non-requested led */
   if(erase_others)
@@ -63,8 +67,8 @@ void LEDController::setLeds(RGBcolor color, unsigned long delay_ms, uint8_t num_
     {
       m_leds[i] = CRGB(0, 0, 0);
     }
-    FastLED.show();
   }
+  FastLED.show();
 }
 
 /* Update the color for all leds */
@@ -76,8 +80,10 @@ void LEDController::update_color()
 /* Update the LED stripe for static and dynamic effects */
 void LEDController::feed()
 {
+  /* Ambient light effect */
+  if(m_mode == 4) m_static_effects->feed_fade_to_color();
   /* Static effects - Range [10,99] */
-  if(m_mode >= 10 && m_mode < 99)
+  else if(m_mode >= 10 && m_mode < 99)
   {
     switch(m_mode - 10)
     {
@@ -128,7 +134,7 @@ void LEDController::feed()
          break;
       case BOUNCING_COLORED_BALLS:
       {
-         byte color[10][3] = { {m_lamp_status_request->color.R, m_lamp_status_request->color.G, m_lamp_status_request->color.B},
+         byte color[MAX_BOUNCING_BALLS][3] = { {m_lamp_status_request->color.R, m_lamp_status_request->color.G, m_lamp_status_request->color.B},
                                     {m_lamp_status_request->color.G, m_lamp_status_request->color.B, m_lamp_status_request->color.R},
                                     {m_lamp_status_request->color.B, m_lamp_status_request->color.R, m_lamp_status_request->color.G},
                                     {m_lamp_status_request->color.R, m_lamp_status_request->color.R, m_lamp_status_request->color.G},
@@ -142,10 +148,14 @@ void LEDController::feed()
          break;
       }
       case METEOR_RAIN:
-         m_static_effects->meteorRain(m_lamp_status_request->color.R, m_lamp_status_request->color.G, m_lamp_status_request->color.B, m_lamp_status_request->effect_amount, m_lamp_status_request->effect_amount / 2, true, m_lamp_status_request->effect_speed);
+      {
+         int meteor_size = constrain((int)m_lamp_status_request->effect_amount, 1, NUM_LEDS / 2);
+         int trail_decay = constrain((int)m_lamp_status_request->effect_amount / 2, MIN_METEOR_TRAIL_DECAY, 255);
+         m_static_effects->meteorRain(m_lamp_status_request->color.R, m_lamp_status_request->color.G, m_lamp_status_request->color.B, meteor_size, trail_decay, true, m_lamp_status_request->effect_speed);
          break;
+      }
       case FADE_TO_BLACK:
-         m_static_effects->fadeToBlack(20/*int ledNo*/, 0x0F/*byte fadeValue*/);
+         m_static_effects->fadeAllToBlack(0x0F/*byte fadeValue*/, m_lamp_status_request->effect_speed);
          break;
       default:
         break;      
@@ -182,8 +192,16 @@ void LEDController::update_mode()
       setAllLeds( (RGBcolor){0,0,0}, 0 );
       break;
     case 1: //Switch On (with brightness
-      setAllLeds( (RGBcolor){m_lamp_status_request->color.R / m_lamp_status_request->brightness,m_lamp_status_request->color.G / m_lamp_status_request->brightness,m_lamp_status_request->color.B / m_lamp_status_request->brightness}, 0 );
+    {
+      /* The brightness is a divisor. Never divide by 0 */
+      uint8_t divisor = m_lamp_status_request->brightness > 0 ? m_lamp_status_request->brightness : 1;
+      RGBcolor color;
+      color.R = m_lamp_status_request->color.R / divisor;
+      color.G = m_lamp_status_request->color.G / divisor;
+      color.B = m_lamp_status_request->color.B / divisor;
+      setAllLeds(color, 0);
       break;
+    }
     case 4: //Ambient light effect
       ambient_light_effect();
       break;    
@@ -234,7 +252,7 @@ void LEDController::ambient_light_effect()
   }
 
   /* Change smoothly to the target color */
-  m_static_effects->fade_to_color(targetColor,AMBIENT_LIGHT_DELAY); 
+  m_static_effects->start_fade_to_color(targetColor,AMBIENT_LIGHT_DELAY); 
 }
 
 /*********************************************************************************************************

@@ -6,6 +6,7 @@ LEDMusicEffects::LEDMusicEffects(LEDController* led_controller, CRGB* leds_ptr, 
 m_led_controller(led_controller),
 m_leds(leds_ptr),
 m_timer(timer),
+m_static_increment(0),
 m_last_iteration(0),
 m_no_payload_counter(0),
 m_smooth_amplitude(0)
@@ -205,11 +206,14 @@ void LEDMusicEffects::shift_leds(
   delay(delay_ms);
 }
 
-/* Translate from a relative amplitude [0-100] to an absolute suitable amplitude for bubble effect */
+/* Translate from an amplitude in number of leds [0-NUM_LEDS] to a suitable amplitude for bubble effect */
 /* Apply smooth transition from old amplitude towards new amplitude */
 uint8_t LEDMusicEffects::compute_bubble_amplitude(uint8_t amplitude)
 {
   uint8_t targetAmplitude;
+
+  /* The thresholds are relative [0-100], so that the effect does not depend on the number of leds */
+  amplitude = ((uint16_t)amplitude * 100) / NUM_LEDS;
 
   /* Compute target amplitude */
   if(amplitude > 75) targetAmplitude = 5;
@@ -230,7 +234,7 @@ void LEDMusicEffects::bubble_effect(
   uint8_t r, //new color
   uint8_t g, //new color
   uint8_t b, //new color
-  uint8_t amplitude, //effect amplitude. Range [0-100]
+  uint8_t amplitude, //effect amplitude. Range [0-NUM_LEDS]
   uint8_t direction, //effect direction
   bool& isNewPayload //new payload received indication
 )
@@ -361,11 +365,13 @@ void LEDMusicEffects::generate_static_colors(
     /* Add color to the led shadow memory */
     m_static_color[i] = CRGB(rgb_color.R,rgb_color.G,rgb_color.B);
 
+#ifdef DEBUG_TRACES_RGB //Printing all the colors interrupts the effect for around 100 ms
     Serial.print(rgb_color.R);
     Serial.print("/");
     Serial.print(rgb_color.G);
     Serial.print("/");
     Serial.println(rgb_color.B);
+#endif
 
   }  
 }
@@ -416,9 +422,10 @@ void LEDMusicEffects::print_amplitude_static(
 )
 {
   
-  /* Check if the base color has been changed  */
-  if(is_update(r_base,g_base,b_base,0xFF))
+  /* Check if the base color or the color increment have been changed  */
+  if(is_update(r_base,g_base,b_base,0xFF) || increment != m_static_increment)
   {
+    m_static_increment = increment;
     Serial.println("New color update. Generating static colors");
     /* Generate new static colors based on the base color */
      generate_static_colors(r_base,g_base,b_base,increment);

@@ -30,6 +30,7 @@ private:
   timeSync* m_timer;
   uint8_t music_effect_mem[MUSIC_EFFECTS_MEMSIZE]; //Local memory placeholder to store state information between function calls
   CRGB m_static_color[NUM_LEDS]; //Local LED memory to store static effects
+  uint8_t m_static_increment; //Color increment used to generate the static colors
   unsigned long m_last_iteration; //Keep track of the last iteration of a function
   uint8_t m_no_payload_counter;
   float m_smooth_amplitude;
