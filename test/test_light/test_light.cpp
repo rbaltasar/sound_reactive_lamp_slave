@@ -123,7 +123,8 @@ void test_brightness_curve()
 {
   TEST_ASSERT_EQUAL(0, brightness_to_output(0));
   TEST_ASSERT_EQUAL(255, brightness_to_output(255));
-  TEST_ASSERT_GREATER_THAN_MESSAGE(0, brightness_to_output(1), "The lowest brightness must be visible");
+  TEST_ASSERT_EQUAL_MESSAGE(3, brightness_to_output(1), "The lowest brightness must be visible");
+  TEST_ASSERT_EQUAL(56, brightness_to_output(128));
   for(int i = 1; i < 256; i++)
   {
     TEST_ASSERT_GREATER_OR_EQUAL_MESSAGE(brightness_to_output(i - 1), brightness_to_output(i), "More must never be darker");
